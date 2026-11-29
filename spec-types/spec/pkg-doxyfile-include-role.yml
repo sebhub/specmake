@@ -1,0 +1,28 @@
+SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
+copyrights:
+- Copyright (C) 2026 embedded brains GmbH & Co. KG
+enabled-by: true
+links:
+- role: spec-member
+  uid: root
+- role: spec-refinement
+  spec-key: role
+  spec-value: doxyfile-include
+  uid: link
+spec-description: null
+spec-example: null
+spec-info:
+  dict:
+    attributes:
+      path:
+        description: |
+          It shall be the path of the included Doxyfile relative to the
+          directory of the linked directory state.
+        spec-type: str
+    description: |
+      It defines the Doxyfile include role of links. A Doxyfile includes
+      the Doxyfile which this link names.
+    mandatory-attributes: all
+spec-name: Doxyfile Include Link Role
+spec-type: pkg-doxyfile-include-role
+type: spec

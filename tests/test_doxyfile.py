@@ -57,3 +57,26 @@ NO
 ---
 {tmp_dir}/pkg/build/Doxyfile
 """
+
+
+def test_doxyfile_relative(caplog, tmpdir):
+    tmp_dir = Path(tmpdir)
+    package = create_package(caplog, tmp_dir, Path("spec-packagebuild"),
+                             ["doxyfile"])
+    director = package.director
+    director.build_package()
+    doxyfile = Path(director["/pkg/deployment/doxyfile-relative"].file)
+    with open(doxyfile, "r", encoding="utf-8") as src:
+        assert src.read() == """@INCLUDE = build/Doxyfile
+---
+../include/path/0
+---
+../input/path/0 \\
+../../../outside
+---
+build/relative
+---
+../strip/from/path
+---
+build/relative/Doxyfile
+"""

@@ -1,6 +1,6 @@
 SPDX-License-Identifier: CC-BY-SA-4.0 OR BSD-2-Clause
 copyrights:
-- Copyright (C) 2024 embedded brains GmbH & Co. KG
+- Copyright (C) 2024, 2026 embedded brains GmbH & Co. KG
 enabled-by: true
 links:
 - role: spec-member
@@ -14,6 +14,12 @@ spec-example: null
 spec-info:
   dict:
     attributes:
+      base-directory:
+        description: |
+          It shall be the directory to which each path of the Doxyfile is
+          relative. Doxygen shall run in this directory. Without this
+          attribute, each path of the Doxyfile is absolute.
+        spec-type: str
       generate-html:
         description: |
           It shall be true, to enable generation of HTML output, otherwise false.
@@ -23,8 +29,12 @@ spec-info:
           It shall be true, to enable generation of LaTeX output, otherwise false.
         spec-type: bool
     description: |
-      This set of attributes specifies a Doxyfile.
-    mandatory-attributes: all
+      This set of attributes specifies a Doxyfile. The value
+      `$${.:/doxyfile-include}` of the Doxyfile template is the path of the
+      Doxyfile named by the link with the `doxyfile-include` role.
+    mandatory-attributes:
+    - generate-html
+    - generate-latex
 spec-name: Doxyfile Item Type
 spec-type: pkg-doxyfile
 type: spec

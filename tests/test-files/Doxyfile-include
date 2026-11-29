@@ -1,0 +1,11 @@
+@INCLUDE = ${.:/doxyfile-include}
+---
+${.:/include-path}
+---
+${.:/input}
+---
+${.:/output-directory}
+---
+${.:/strip-from-path}
+---
+${.:/tagfile}

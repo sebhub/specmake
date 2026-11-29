@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """ Builds a Doxyfile. """
 
-# Copyright (C) 2024 embedded brains GmbH & Co. KG
+# Copyright (C) 2024, 2026 embedded brains GmbH & Co. KG
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions
@@ -73,6 +73,10 @@ class Doxyfile(DirectoryState):
     def __init__(self, director: PackageBuildDirector, item: Item):
         super().__init__(director, item)
         my_type = self.item.type
+        base = self.item.get("base-directory", None)
+        self._base = None if base is None else self.substitute(base)
+        self.mapper.add_get_value(f"{my_type}:/doxyfile-include",
+                                  self._get_doxyfile_include)
         self.mapper.add_get_value(f"{my_type}:/exclude-patterns",
                                   self._get_exclude_patterns)
         self.mapper.add_get_value(f"{my_type}:/include-path",
@@ -95,10 +99,11 @@ class Doxyfile(DirectoryState):
         self.description.add(f"""Produce the Doxygen configuration file
 {self.description.path(self.file)}""")
 
-    def _get_elements(
-            self, key: str,
-            add: Callable[[str, Union[str, list[str]], list[str]],
-                          None]) -> str:
+    def _get_elements(self,
+                      key: str,
+                      add: Callable[[str, Union[str, list[str]], list[str]],
+                                    None],
+                      convert: Callable[[str], str] = str) -> str:
         paths: list[str] = []
         for link, build_item in self.input_links("doxygen"):
             directory = _get_base_directory(build_item)
@@ -108,13 +113,25 @@ class Doxyfile(DirectoryState):
                     continue
                 element = optional_element["path"]
                 add(directory, element, paths)
-        return " \\\n".join(paths)
+        return " \\\n".join(convert(path) for path in paths)
+
+    def _relative(self, path: str) -> str:
+        if self._base is None or not os.path.isabs(path):
+            return path
+        return os.path.relpath(path, self._base)
+
+    def _get_doxyfile_include(self, _ctx: ItemGetValueContext) -> str:
+        link = next(self.item.links_to_parents("doxyfile-include"))
+        build = self.director[link.item.uid]
+        assert isinstance(build, DirectoryState)
+        return self._relative(
+            os.path.normpath(os.path.join(build.directory, link["path"])))
 
     def _get_exclude_patterns(self, _ctx: ItemGetValueContext) -> str:
         return self._get_elements("exclude-patterns", _add_element)
 
     def _get_paths(self, key: str) -> str:
-        return self._get_elements(key, _add_path)
+        return self._get_elements(key, _add_path, self._relative)
 
     def _get_include_path(self, _ctx: ItemGetValueContext) -> str:
         return self._get_paths("include-path")
@@ -131,7 +148,7 @@ class Doxyfile(DirectoryState):
     def _get_output_directory(self, _ctx: ItemGetValueContext) -> str:
         output = self.director[self.item.parent("output-directory").uid]
         assert isinstance(output, DirectoryState)
-        return output.directory
+        return self._relative(output.directory)
 
     def _get_strip_from_path(self, _ctx: ItemGetValueContext) -> str:
         return self._get_paths("strip-from-path")
@@ -139,4 +156,4 @@ class Doxyfile(DirectoryState):
     def _get_tagfile(self, _ctx: ItemGetValueContext) -> str:
         tagfile = self.director[self.item.parent("doxygen-tagfile").uid]
         assert isinstance(tagfile, DirectoryState)
-        return tagfile.file
+        return self._relative(tagfile.file)
