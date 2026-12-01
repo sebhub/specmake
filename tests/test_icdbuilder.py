@@ -1256,6 +1256,8 @@ Validation
 spec:/rtems/if/group-acfg
 -------------------------
 
+Brief.
+
 Requirement
     The something configuration text.
 

@@ -590,6 +590,7 @@ below, the set of producing pre-condition variants is listed.""")
 
 
 def _document_acfg_group(ctx: _Context) -> None:
+    _add_brief(ctx)
     _add_text(ctx, "text", "Requirement")
     _add_text(ctx, "rationale", "Rationale")
     _add_text(ctx, "description", "Description")
