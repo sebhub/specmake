@@ -586,7 +586,7 @@ def test_renew():
         "scopes": [{
             "anchor": "line",
             "file": "dir/gone.txt",
-            "hash": None,
+            "hash": _A_TXT,
             "ranges": None,
             "scope": "file"
         }]
@@ -598,6 +598,25 @@ def test_renew():
         "status": "closed",
         "uid": "../issue/issue"
     }]
+
+
+def test_renew_keeps_the_digest_of_gone_content():
+    # The renewed round of a corrected finding keeps the finding scope with
+    # its recorded digest, so that the check reports the finding as absent
+    # and the round still relates to a finding of the covered analysis.
+    data = load_data(str(_INSPECTIONS / "finding-absent.yml"))
+    scope = dict(data["links"][0]["scopes"][0])
+    recorded = scope.pop("hash")
+    assert recorded is not None
+    report = _report("/i", [[(scope, None)]])
+    report["inspections"]["/i"][0]["uid"] = "/spamr/cppcheck"
+    new = renew(data, "/i", report)
+    assert new["links"][1]["scopes"][0]["hash"] == recorded
+
+    # A scope without a recorded digest stays without one.
+    data["links"][0]["scopes"][0]["hash"] = None
+    new = renew(data, "/i", report)
+    assert new["links"][1]["scopes"][0]["hash"] is None
 
 
 def _spec(tmp_path: Path) -> Path:

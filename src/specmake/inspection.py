@@ -623,9 +623,12 @@ def renew(data: dict, uid: str, report: dict) -> dict:
     """
     Return the data of a new inspection round which supersedes the item.
 
-    The digests come from the report.  A link to a superseded round moves to
-    the current round.  The judgement of the inspectors stays unset, so the
-    new round fails the check until a person records it.
+    The digests come from the report.  A scope whose content no longer exists
+    keeps its recorded digest, so that the new round reports the content as
+    absent or lost, like the round which it supersedes.  A link to a
+    superseded round moves to the current round.  The judgement of the
+    inspectors stays unset, so the new round fails the check until a person
+    records it.
 
     Args:
         data: The data of the inspection item in the workspace.
@@ -638,7 +641,8 @@ def renew(data: dict, uid: str, report: dict) -> dict:
         scopes = []
         for scope, current in zip(link["scopes"], reported["scopes"]):
             fresh = dict(scope)
-            fresh["hash"] = current["digest"]
+            if current["digest"] is not None:
+                fresh["hash"] = current["digest"]
             if "ranges" in current:
                 fresh["ranges"] = current["ranges"]
             scopes.append(fresh)
