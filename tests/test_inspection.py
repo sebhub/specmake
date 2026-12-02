@@ -124,8 +124,8 @@ def test_inspection_check(caplog, tmpdir):
         {result["state"]
          for result in report["results"] if result["fails"]})
     assert failing == [
-        "lost", "stale", "undispositioned", "unjudged", "unrelated",
-        "untracked"
+        "lost", "stale", "superseded", "undispositioned", "unjudged",
+        "unrelated", "untracked"
     ]
     # A member of a group which covers an analysis has to inspect a finding
     # of it.
@@ -148,8 +148,8 @@ def test_inspection_check(caplog, tmpdir):
         for result in report["results"] if result["fails-strict"]
     })
     assert strict == [
-        "lost", "not baselined", "stale", "undispositioned", "unjudged",
-        "unrelated", "untracked"
+        "lost", "not baselined", "stale", "superseded", "undispositioned",
+        "unjudged", "unrelated", "untracked"
     ]
 
     details = {
@@ -192,6 +192,89 @@ def test_inspection_check(caplog, tmpdir):
     check.build()
     states = _states(check.json_load())
     assert states[(f"{pre}file-ok", "file dir/a.txt")] == "not checked"
+
+
+def test_inspection_superseded_target(caplog, tmpdir):
+    director, report = _build(caplog, Path(tmpdir))
+    pre = "/pkg/inspection/"
+    results = {
+        (result["uid"], result["scope"]): result
+        for result in report["results"]
+    }
+
+    # An item scope on the current round is checked as usual.
+    assert results[(f"{pre}sample-current", "item")]["state"] == \
+        "not baselined"
+
+    # An item scope on a superseded round fails, even with a digest which
+    # matches the superseded round.
+    for sample, target in (("sample-superseded", "old-round"), ("sample-split",
+                                                                "split-old")):
+        data = load_data(str(_INSPECTIONS / f"{sample}.yml"))
+        assert data["links"][0]["scopes"][0]["hash"] == item_digest(
+            director.item_cache[f"{pre}{target}"])
+    superseded = results[(f"{pre}sample-superseded", "item")]
+    assert superseded["state"] == "superseded"
+    assert superseded["fails"]
+    assert superseded["detail"] == \
+        f"{pre}old-round is superseded by {pre}new-round"
+    split = results[(f"{pre}sample-split", "item")]
+    assert split["state"] == "superseded"
+    assert split["detail"] == \
+        f"{pre}split-old is superseded by {pre}split-a, {pre}split-b"
+
+    # The report names each linked superseded round.  It reports the current
+    # round of a link to a round with exactly one current round.
+    link = report["inspections"][f"{pre}sample-superseded"][0]
+    assert link["uid"] == f"{pre}new-round"
+    assert link["superseded"] == f"{pre}old-round"
+    assert link["scopes"][0]["digest"] == item_digest(
+        director.item_cache[f"{pre}new-round"])
+    link = report["inspections"][f"{pre}sample-split"][0]
+    assert link["uid"] == f"{pre}split-old"
+    assert link["superseded"] == f"{pre}split-old"
+    assert "superseded" not in report["inspections"][f"{pre}sample-current"][0]
+
+    # The baseline keeps the scopes of a link to a superseded round, also of a
+    # round with several current rounds.
+    for sample in ("sample-superseded", "sample-split"):
+        data = load_data(str(_INSPECTIONS / f"{sample}.yml"))
+        data["links"][0]["scopes"][0]["hash"] = None
+        assert baseline(data, f"{pre}{sample}", report) == 0
+        assert data["links"][0]["scopes"][0]["hash"] is None
+
+    # A new round moves the link to the current round.
+    data = load_data(str(_INSPECTIONS / "sample-superseded.yml"))
+    uid = f"{pre}sample-superseded"
+    new = renew(data, uid, report)
+    assert new["links"][1] == {
+        "role": "inspected",
+        "uid": f"{pre}new-round",
+        "scopes": [{
+            "scope": "item",
+            "hash": link_digest(report, uid)
+        }]
+    }
+    data = load_data(str(_INSPECTIONS / "sample-split.yml"))
+    new = renew(data, f"{pre}sample-split", report)
+    assert new["links"][1]["uid"] == "split-old"
+
+    # An absolute UID of the same inspected item matches the report.
+    data = load_data(str(_INSPECTIONS / "sample-superseded.yml"))
+    data["links"][0]["uid"] = f"{pre}old-round"
+    assert renew(data, uid, report)["links"][1]["uid"] == f"{pre}new-round"
+
+    # A report built for another inspected item is rejected.
+    data = load_data(str(_INSPECTIONS / "sample-superseded.yml"))
+    data["links"][0]["uid"] = "split-old"
+    with pytest.raises(ValueError,
+                       match="the inspected links of .* changed since"):
+        renew(data, uid, report)
+
+
+def link_digest(report: dict, uid: str) -> str:
+    """ Return the digest of the first scope of the first link. """
+    return report["inspections"][uid][0]["scopes"][0]["digest"]
 
 
 def test_inspection_check_no_analysis(caplog, tmpdir):
@@ -416,7 +499,7 @@ def _report(uid: str, digests: list[list[tuple[dict, str | None]]]) -> dict:
         "inspections": {
             uid: [{
                 "uid":
-                "/t",
+                "/source/test-files",
                 "scopes": [{
                     "scope": scope,
                     "digest": digest
@@ -469,8 +552,9 @@ def test_baseline():
     with pytest.raises(ValueError, match="the report has no inspection /j"):
         baseline(data, "/j", report)
     data["links"][1]["scopes"][0]["file"] = "dir/b.txt"
-    with pytest.raises(ValueError,
-                       match="the scopes of /i changed since the build"):
+    with pytest.raises(
+            ValueError,
+            match="the inspected links of /i changed since the build"):
         baseline(data, "/i", report)
 
 

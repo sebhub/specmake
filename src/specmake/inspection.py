@@ -30,6 +30,7 @@ import enum
 import hashlib
 import logging
 import os
+import posixpath
 from typing import Any, Callable, Iterable, Iterator
 
 from specitems import (Item, Link, Person, TextContent, data_digest,
@@ -58,6 +59,7 @@ class State(enum.Enum):
 
     VALID = "valid"
     STALE = "stale"
+    SUPERSEDED = "superseded"
     ABSENT = "absent"
     LOST = "lost"
     NOT_BASELINED = "not baselined"
@@ -78,7 +80,9 @@ class State(enum.Enum):
                                            and self in _STRICT_FAILING_STATES)
 
 
-#: A stale scope is a judgement about content which changed.  A lost scope is
+#: A stale scope is a judgement about content which changed.  A superseded
+#: scope judges an inspection round which a newer round replaces, so the
+#: judgement does not cover the current round.  A lost scope is
 #: the evidence of a compliant or not applicable inspection which no longer
 #: exists.  An undispositioned finding defeats the purpose of a group.  An
 #: unjudged inspection records digests without a judgement.  An untracked
@@ -90,8 +94,8 @@ class State(enum.Enum):
 #: a finding, which no longer exists.  This is the outcome of a corrected
 #: defect, so it does not fail.
 _FAILING_STATES = frozenset([
-    State.STALE, State.LOST, State.UNDISPOSITIONED, State.UNJUDGED,
-    State.UNTRACKED, State.UNRELATED
+    State.STALE, State.SUPERSEDED, State.LOST, State.UNDISPOSITIONED,
+    State.UNJUDGED, State.UNTRACKED, State.UNRELATED
 ])
 
 #: The release gate also fails a scope which is not baselined or not checked,
@@ -287,6 +291,18 @@ class _Context:
         return expected, moved
 
 
+def _check_superseded(item: Item, scope: dict, target: Item) -> Result | None:
+    """
+    Return a result if the item scope inspects a superseded inspection round.
+    """
+    if scope["scope"] != "item" or not _is_superseded_inspection(target):
+        return None
+    current = ", ".join(round_item.uid
+                        for round_item in current_rounds(target))
+    return Result(item.uid, State.SUPERSEDED, _scope_name(scope),
+                  f"{target.uid} is superseded by {current}")
+
+
 def _check_scope(item: Item, scope: dict, target: Item,
                  context: _Context) -> Result:
     name = _scope_name(scope)
@@ -322,6 +338,41 @@ def is_superseded(item: Item) -> bool:
     incoming link.
     """
     return any(item.links_to_children("inspection-supersedes"))
+
+
+def current_rounds(item: Item) -> list[Item]:
+    """
+    Return the current rounds of the inspection.
+
+    A round which no newer round supersedes is current.  A round may be
+    superseded by more than one round, for example if the findings of one
+    round are split into several.
+    """
+    rounds: list[Item] = []
+    newer = [
+        link.item for link in item.links_to_children("inspection-supersedes")
+    ]
+    if not newer:
+        return [item]
+    for newer_round in sorted(newer, key=lambda round_item: round_item.uid):
+        rounds.extend(current_rounds(newer_round))
+    return list(dict.fromkeys(rounds))
+
+
+def _is_superseded_inspection(target: Item) -> bool:
+    return target.type == _INSPECTION_TYPE and is_superseded(target)
+
+
+def _current_target(target: Item) -> Item:
+    """
+    Return the current round of a superseded inspection if it has exactly
+    one, otherwise the target.
+    """
+    if _is_superseded_inspection(target):
+        rounds = current_rounds(target)
+        if len(rounds) == 1:
+            return rounds[0]
+    return target
 
 
 def _get_inspectors(item: Item) -> list[str]:
@@ -439,7 +490,9 @@ def check(items: Iterable[Item], state_of: StateOf,
         results.extend(_check_relation(item))
         for link in item.links_to_parents("inspected"):
             for scope in link["scopes"]:
-                results.append(_check_scope(item, scope, link.item, context))
+                results.append(
+                    _check_superseded(item, scope, link.item)
+                    or _check_scope(item, scope, link.item, context))
     for group in _items_of_type(items, _GROUP_TYPE):
         results.extend(_check_group(group, context))
     return results
@@ -467,21 +520,30 @@ def current_digests(items: Iterable[Item], state_of: StateOf,
     The value of an inspection lists its inspected links in the order of the
     item.  Each link lists its scopes without their recorded digest, the
     current digest of their content, and for line ranges the lines which the
-    content covers.
+    content covers.  A link to a superseded inspection names the linked round
+    under "superseded".  If the linked round has exactly one current round,
+    then the link reports this round, otherwise the linked round.
     """
     context = _Context(state_of, bases)
     digests: dict[str, list[dict]] = {}
     for item in _items_of_type(items, _INSPECTION_TYPE):
         if is_superseded(item):
             continue
-        digests[item.uid] = [{
-            "uid":
-            link.item.uid,
-            "scopes": [
-                _current(scope, *context.locate(scope, link.item, item))
-                for scope in link["scopes"]
-            ]
-        } for link in item.links_to_parents("inspected")]
+        links = []
+        for link in item.links_to_parents("inspected"):
+            target = _current_target(link.item)
+            reported: dict[str, Any] = {
+                "uid":
+                target.uid,
+                "scopes": [
+                    _current(scope, *context.locate(scope, target, item))
+                    for scope in link["scopes"]
+                ]
+            }
+            if _is_superseded_inspection(link.item):
+                reported["superseded"] = link.item.uid
+            links.append(reported)
+        digests[item.uid] = links
     return digests
 
 
@@ -489,17 +551,27 @@ def _inspected_links(data: dict) -> list[dict]:
     return [link for link in data["links"] if link["role"] == "inspected"]
 
 
+def _abs_uid(uid: str, abs_or_rel_uid: str) -> str:
+    if posixpath.isabs(abs_or_rel_uid):
+        return abs_or_rel_uid
+    return posixpath.normpath(
+        posixpath.join(posixpath.dirname(uid), abs_or_rel_uid))
+
+
 def _report_links(data: dict, uid: str, report: dict) -> list[dict]:
     try:
         links = report["inspections"][uid]
     except KeyError as err:
         raise ValueError(f"the report has no inspection {uid}") from err
-    recorded = [[_scope_identity(scope) for scope in link["scopes"]]
+    recorded = [(_abs_uid(uid, link["uid"]),
+                 [_scope_identity(scope) for scope in link["scopes"]])
                 for link in _inspected_links(data)]
-    reported = [[scope["scope"] for scope in link["scopes"]] for link in links]
+    reported = [(link.get("superseded", link["uid"]),
+                 [scope["scope"] for scope in link["scopes"]])
+                for link in links]
     if recorded != reported:
-        raise ValueError(f"the scopes of {uid} changed since the build of "
-                         "the report")
+        raise ValueError(f"the inspected links of {uid} changed since the "
+                         "build of the report")
     return links
 
 
@@ -509,7 +581,8 @@ def baseline(data: dict, uid: str, report: dict) -> int:
 
     A scope with a digest keeps it, so a judgement stays bound to the content
     which the inspectors saw.  The lines of a content anchored scope whose
-    content moved follow the content.
+    content moved follow the content.  A link to a superseded round keeps its
+    scopes, since only a new round can judge the current round.
 
     Args:
         data: The data of the inspection item in the workspace.
@@ -522,6 +595,8 @@ def baseline(data: dict, uid: str, report: dict) -> int:
     count = 0
     for link, reported in zip(_inspected_links(data),
                               _report_links(data, uid, report)):
+        if "superseded" in reported:
+            continue
         for scope, current in zip(link["scopes"], reported["scopes"]):
             if scope["hash"] is None:
                 if current["digest"] is not None:
@@ -534,12 +609,23 @@ def baseline(data: dict, uid: str, report: dict) -> int:
     return count
 
 
+def _renewed_uid(link: dict, reported: dict) -> str:
+    """
+    Return the UID of the current round if the link inspects a superseded
+    round with exactly one current round, otherwise the UID of the link.
+    """
+    if reported.get("superseded", reported["uid"]) != reported["uid"]:
+        return reported["uid"]
+    return link["uid"]
+
+
 def renew(data: dict, uid: str, report: dict) -> dict:
     """
     Return the data of a new inspection round which supersedes the item.
 
-    The digests come from the report.  The judgement of the inspectors stays
-    unset, so the new round fails the check until a person records it.
+    The digests come from the report.  A link to a superseded round moves to
+    the current round.  The judgement of the inspectors stays unset, so the
+    new round fails the check until a person records it.
 
     Args:
         data: The data of the inspection item in the workspace.
@@ -558,7 +644,7 @@ def renew(data: dict, uid: str, report: dict) -> dict:
             scopes.append(fresh)
         links.append({
             "role": "inspected",
-            "uid": link["uid"],
+            "uid": _renewed_uid(link, reported),
             "scopes": scopes
         })
     for link in data["links"]:
