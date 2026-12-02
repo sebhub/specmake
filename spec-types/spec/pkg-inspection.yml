@@ -23,12 +23,12 @@ spec-info:
         description: |
           If the value is present, then it shall state why the inspectors
           reached the verdict.
-        spec-type: optional-str
+        spec-type: optional-myst
       subject:
         description: |
           If the value is present, then it shall state the inspected object,
           the criteria and the sample of the inspection.
-        spec-type: optional-str
+        spec-type: optional-myst
       verdict:
         description: |
           If the value is present, then it shall be the verdict of the

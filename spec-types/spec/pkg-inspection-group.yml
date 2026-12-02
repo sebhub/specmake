@@ -21,7 +21,7 @@ spec-info:
       text:
         description: |
           It shall describe the inspection group.
-        spec-type: str
+        spec-type: myst
     description: |
       This set of attributes specifies a group of inspections.  A group may be
       a member of another group and may declare an analysis whose findings

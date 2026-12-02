@@ -864,7 +864,7 @@ def render_group(content: TextContent, mapper: BuildItemMapper, group: Item,
                     content.reference(finding_label(result["identifier"]),
                                       result["identifier"])
                     for result in undispositioned)
-        content.add(mapper.substitute(group["text"], group))
+        content.add(content.convert(mapper.substitute(group["text"], group)))
         members = sorted(
             (link.item for link in group.links_to_children("inspection-member")
              if not is_superseded(link.item)),

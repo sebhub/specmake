@@ -346,9 +346,10 @@ Static analysis
     - :ref:`CPC-GQY46Q <SpamrFindingCPCGQY46Q>`
 """)
     # The group text, the subject and the rationale are substituted in the
-    # context of their item.
+    # context of their item.  The MyST code span of the group text becomes a
+    # reStructuredText literal.
     assert "SpamrFindingCPC7VCNIL>`\n\nThe members of Static analysis " \
-        "inspect the findings.\n" in text
+        "inspect the ``findings``.\n" in text
     assert """Inspection /pkg/inspection/finding-ok
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
