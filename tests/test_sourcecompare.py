@@ -79,7 +79,7 @@ Unchanged files
                                     reviews={
                                         "a": {
                                             "subject": "SA",
-                                            "text": "TA"
+                                            "text": "TA `code`"
                                         },
                                         "b": {
                                             "subject": "SB",
@@ -104,7 +104,7 @@ Reviews
 SA
 **
 
-TA
+TA ``code``
 
 This review is related to the following removed files:
 

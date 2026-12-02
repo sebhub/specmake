@@ -260,7 +260,7 @@ def _add_comparison(content: specitems.TextContent,
             for key, review in config.reviews.items():
                 with ctx.content.section(review["subject"],
                                          label=ctx.make_label(key)):
-                    ctx.content.add(review["text"])
+                    ctx.content.add(ctx.content.convert(review["text"]))
                     ctx.add_related_files(key, ctx.review_to_new_files, "new")
                     ctx.add_related_files(key, ctx.review_to_removed_files,
                                           "removed")

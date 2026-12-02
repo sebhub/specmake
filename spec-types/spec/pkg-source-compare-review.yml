@@ -17,7 +17,7 @@ spec-info:
       text:
         description: |
           It shall be the review text.
-        spec-type: str
+        spec-type: myst
     description: |
       This set of attributes specifies a source comparison review.
     mandatory-attributes: all
