@@ -290,6 +290,41 @@ def test_inspection_superseded_target(caplog, tmpdir):
         renew(data, uid, report)
 
 
+def test_inspection_subject_through_proxy(caplog, tmpdir):
+    director, _ = _build(caplog, Path(tmpdir))
+    uid = "/pkg/inspection/finding-ok"
+    item = director.item_cache[uid]
+    item.data["links"][0]["uid"] = "../spamr/cppcheck-proxy"
+    director.item_cache.reinitialize_links()
+    check = director["/pkg/inspection/check"]
+    check.build()
+    report = check.json_load()
+
+    # The report names the member which the check inspects and the proxy
+    # which the item links.
+    link = report["inspections"][uid][0]
+    assert link["uid"] == "/pkg/spamr/cppcheck"
+    assert link["linked"] == "/pkg/spamr/cppcheck-proxy"
+    assert link["scopes"][0]["digest"] is not None
+
+    # The item in the workspace links the proxy, so the report matches it.
+    data = load_data(str(_INSPECTIONS / "finding-ok.yml"))
+    data["links"][0]["uid"] = "../spamr/cppcheck-proxy"
+    assert baseline(data, uid, report) == 1
+    assert data["links"][0]["scopes"][0]["hash"] == \
+        link["scopes"][0]["digest"]
+    data["links"][0]["scopes"][0]["hash"] = None
+    new = renew(data, uid, report)
+    assert new["links"][1]["uid"] == "../spamr/cppcheck-proxy"
+
+    # The link to the member is another link than the one of the report.
+    data = load_data(str(_INSPECTIONS / "finding-ok.yml"))
+    with pytest.raises(
+            ValueError,
+            match="the inspection subject links of .* changed since"):
+        baseline(data, uid, report)
+
+
 def link_digest(report: dict, uid: str) -> str:
     """ Return the digest of the first scope of the first link. """
     return report["inspections"][uid][0]["scopes"][0]["digest"]

@@ -18,5 +18,7 @@ links:
   name: source
   role: input
   uid: ../source/test-files
+- role: proxy-member
+  uid: cppcheck-proxy
 pkg-type: directory-state
 type: pkg

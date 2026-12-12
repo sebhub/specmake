@@ -590,9 +590,11 @@ def current_digests(items: Iterable[Item], state_of: StateOf,
     The value of an inspection lists its inspection subject links in the order
     of the item.  Each link lists its scopes without their recorded digest,
     the current digest of their content, and for line ranges the lines which
-    the content covers.  A link to a superseded inspection names the linked
-    round under "superseded".  If the linked round has exactly one current
-    round, then the link reports this round, otherwise the linked round.
+    the content covers.  A link names the UID which the item links under
+    "linked", also if the link resolves through a proxy.  A link to a
+    superseded inspection names the linked round under "superseded".  If the
+    linked round has exactly one current round, then the link reports this
+    round, otherwise the linked round.
     """
     context = _Context(state_of, directory_of, bases)
     digests: dict[str, list[dict]] = {}
@@ -603,6 +605,8 @@ def current_digests(items: Iterable[Item], state_of: StateOf,
         for link in item.links_to_parents(_ROLE):
             target = _current_target(link.item)
             reported: dict[str, Any] = {
+                "linked":
+                _abs_uid(item.uid, link["uid"]),
                 "uid":
                 target.uid,
                 "scopes": [
@@ -636,7 +640,7 @@ def _report_links(data: dict, uid: str, report: dict) -> list[dict]:
     recorded = [(_abs_uid(uid, link["uid"]),
                  [_scope_identity(scope) for scope in link["scopes"]])
                 for link in _inspected_links(data)]
-    reported = [(link.get("superseded", link["uid"]),
+    reported = [(link.get("linked", link.get("superseded", link["uid"])),
                  [scope["scope"] for scope in link["scopes"]])
                 for link in links]
     if recorded != reported:
