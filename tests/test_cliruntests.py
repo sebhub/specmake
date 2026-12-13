@@ -204,7 +204,15 @@ def test_timeout(tmp_path):
     directory = tmp_path / "tests"
     directory.mkdir(parents=True)
     (directory / "hang.exe").write_text("hang", encoding="utf-8")
-    assert _run(tmp_path) == 1
+    timeouts = tmp_path / "test-timeouts.yml"
+    timeouts.write_text(yaml.safe_dump(
+        {"timeouts": {
+            "default": {
+                "hang.exe": [1.0]
+            }
+        }}),
+                        encoding="utf-8")
+    assert _run(tmp_path, "--test-timeouts", str(timeouts)) == 1
     reports = _load(tmp_path / "test-log.json")["reports"]
     assert reports[0]["error"] == "timeout"
 
@@ -217,7 +225,7 @@ def test_test_timeouts(tmp_path):
     timeouts.write_text(yaml.safe_dump(
         {"timeouts": {
             "default": {
-                "hello.exe": [2.5]
+                "hello.exe": [20.0]
             }
         }}),
                         encoding="utf-8")

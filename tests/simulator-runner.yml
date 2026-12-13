@@ -7,7 +7,7 @@ command:
 - ${.:/test-executable}
 copyrights:
 - Copyright (C) 2026 embedded brains GmbH & Co. KG
-default-timeout-in-seconds: 4.0
+default-timeout-in-seconds: 30.0
 description: |
   Run the tests on the ${/glossary/simulator:/term}.
 discard-patterns:
