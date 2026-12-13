@@ -2559,7 +2559,7 @@ requires-dist = [
     { name = "gcovr", specifier = ">=8.6" },
     { name = "git-filter-repo", specifier = ">=2.47.0" },
     { name = "matplotlib", specifier = ">=3.10.1" },
-    { name = "spectestrunner", specifier = ">=0.9.8" },
+    { name = "spectestrunner", specifier = ">=0.9.9" },
     { name = "specware", specifier = ">=1.3.58" },
     { name = "sphinx", specifier = ">=8.2.3" },
     { name = "sphinx-better-subsection", specifier = ">=0.2" },
@@ -2595,7 +2595,7 @@ dev = [
 
 [[package]]
 name = "spectestrunner"
-version = "0.9.8"
+version = "0.9.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "grpcio" },
@@ -2603,9 +2603,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "specitems" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6d/11/89e361a8c5e40c925b71e18da3c2b5c7d81561fc434edeb8a9d914c72d28/spectestrunner-0.9.8.tar.gz", hash = "sha256:1c0baecda973716881860c151956e5b2bb58f31159c518438bc118905e26ad49", size = 40276, upload-time = "2026-11-17T02:56:41.735Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/52/a56c4c701b3ab2744b94a162fa4f37809a05bbe77a51d84bc8a7b12acbe4/spectestrunner-0.9.9.tar.gz", hash = "sha256:d4ba7dd339246ac0b350adc6b979a32d6dc4db04318744b981232739892a7300", size = 45255, upload-time = "2026-12-13T07:39:13.464Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/a9/689ae2353ca1e00da7d968a4bb1cd789f67bd9ca37a9dc736dde71398275/spectestrunner-0.9.8-py3-none-any.whl", hash = "sha256:1f8717fcef3dc41f6b2ad0f1603d6e23432d6e3d49b4685a75961c8e60a0f68b", size = 61961, upload-time = "2026-11-17T02:56:40.461Z" },
+    { url = "https://files.pythonhosted.org/packages/42/bb/93e464057db487c8eef6f36d40401313b5b476dbb0b74e8907b264ea3126/spectestrunner-0.9.9-py3-none-any.whl", hash = "sha256:3830fdf524ea702bcd0b5041f1887ff808bee8bd802e2d56269ee24617d603d5", size = 66443, upload-time = "2026-12-13T07:39:12.547Z" },
 ]
 
 [[package]]
