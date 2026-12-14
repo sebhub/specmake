@@ -53,8 +53,10 @@ class Artifact:
     The path is the identity of the artifact.  The display is the name of the
     artifact in a report.  The item is the UID of an item artifact.  The
     document is the UID and the path of a document artifact.  The digest is
-    the SHA-256 digest of the content of the artifact in hexadecimal digits
-    which the log gives, otherwise None.
+    the digest of the artifact which the log gives, otherwise None.  It is the
+    property loadable-sha-256 of the artifact prefixed by ``loadable-sha-256:``
+    if the log gives it, otherwise the SHA-256 digest of the content of the
+    artifact prefixed by ``sha-256:``.
     """
 
     path: str
@@ -166,11 +168,22 @@ def _file_path(location: dict[str, Any], base_ids: _BaseIds,
     return relative_path(uri, bases)
 
 
+def _digest(artifact: dict[str, Any], properties: dict[str,
+                                                       Any]) -> str | None:
+    loadable = properties.get("loadable-sha-256")
+    if loadable is not None:
+        return f"loadable-sha-256:{loadable}"
+    digest = artifact.get("hashes", {}).get("sha-256")
+    if digest is None:
+        return None
+    return f"sha-256:{digest}"
+
+
 def _artifact(artifacts: list[dict[str, Any]], index: int, base_ids: _BaseIds,
               bases: list[str]) -> Artifact:
     artifact = artifacts[index]
     properties = artifact.get("properties", {})
-    digest = artifact.get("hashes", {}).get("sha-256")
+    digest = _digest(artifact, properties)
     if "uid" in properties:
         uid = properties["uid"]
         if properties["kind"] == "document":

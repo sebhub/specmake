@@ -638,6 +638,37 @@ def test_finding_pattern_digest(monkeypatch, tmpdir):
     scope["file"] = "/x*"
     assert context.locate(scope, target, user)[0] == data_digest(
         {"finding-pattern": ["sha-256:01", "sha-256:02"]})
+    # The loadable digest of a member takes precedence over the digest of
+    # its content
+    members = [{
+        "location": {
+            "uri": "a.a"
+        }
+    }, {
+        "location": {
+            "uri": "m.o"
+        },
+        "parentIndex": 0,
+        "hashes": {
+            "sha-256": "03"
+        },
+        "properties": {
+            "loadable-sha-256": "04"
+        }
+    }, {
+        "location": {
+            "uri": "n.o"
+        },
+        "parentIndex": 0,
+        "hashes": {
+            "sha-256": "05"
+        }
+    }]
+    context, scope = _pattern_context(tmp_path,
+                                      [_result(1), _result(2)], members)
+    scope["file"] = "a.a/*"
+    assert context.locate(scope, target, user)[0] == data_digest(
+        {"finding-pattern": ["loadable-sha-256:04", "sha-256:05"]})
     context, scope = _pattern_context(tmp_path, [_result(3)], artifacts)
     with pytest.raises(ValueError,
                        match="^/u: the artifact gone.c of the analysis /a "

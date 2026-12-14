@@ -291,7 +291,7 @@ class _Context:
             ValueError: The artifact has no digest.
         """
         if artifact.digest is not None:
-            return f"sha-256:{artifact.digest}"
+            return artifact.digest
         path = source_file(artifact, self._bases)
         if path is None:
             raise ValueError(f"{user.uid}: the artifact {artifact.path} of "
