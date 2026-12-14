@@ -31,15 +31,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from specitems import (CommonMarkContent, SphinxContent, create_unique_link,
-                       data_digest, hash_file, hash_file_lines, lines_digest,
-                       load_data)
+from specitems import (CommonMarkContent, ItemSelection, SphinxContent,
+                       create_unique_link, data_digest, hash_file,
+                       hash_file_lines, lines_digest, load_data)
 
 from specmake.cliupdateinspections import cliupdateinspections
 from specmake.directorystate import reference_directory
 from specmake.inspection import (State, _add_inspected_findings, _Context,
                                  _finding_term, baseline, current_rounds,
-                                 is_superseded, item_digest, renew)
+                                 inspected_findings, is_superseded,
+                                 item_digest, renew)
 
 from specware import inspection_problems
 
@@ -498,6 +499,42 @@ def test_inspection_finding_pattern(caplog, tmpdir):
     scope["hash"] = None
     check.build()
     assert _states(check.json_load())[(uid, name)] == "stale"
+    # The check skips a scope which is not enabled.  It inspects no finding
+    # and the report keeps its digest.
+    scope["logical-location"] = "f"
+    scope["hash"] = digest
+    scope["enabled-by"] = {"not": "pkg.bsp.sparc.gr712rc"}
+    check.build()
+    report = check.json_load()
+    states = _states(report)
+    name = "finding pattern nopinion TN-0009/back-to-back-store " \
+        "LIBDIR/librtemscpu.a/*.o f: TN-0009 back-to-back-store"
+    assert states[(uid, name)] == "valid"
+    scope["enabled-by"] = "no-such-enable"
+    check.build()
+    report = check.json_load()
+    states = _states(report)
+    assert (uid, name) not in states
+    assert report["inspections"][uid][0]["scopes"][0]["digest"] == digest
+    assert not any(result["fails"]
+                   for result in report["results"] if result["uid"] == uid)
+    assert "NOP-5U2JQX nopinion TN-0009/back-to-back-store " \
+        "LIBDIR/librtemscpu.a/m.o f: TN-0009 back-to-back-store" in [
+            scope for (group_uid, scope), state in states.items()
+            if group_uid == "/pkg/spamr/group-nopinion"
+        ]
+    assert baseline(item.data, uid, report) == 0
+    # Of two scopes with the same criteria, the enabled one gives the state
+    twin = dict(scope, hash="x")
+    item.data["links"][0]["scopes"] = [scope, twin]
+    twin["enabled-by"] = {"not": "no-such-enable"}
+    check.build()
+    assert _states(check.json_load())[(uid, name)] == "stale"
+    item.data["links"][0]["scopes"] = [twin, scope]
+    twin["enabled-by"] = "no-such-enable"
+    scope["enabled-by"] = {"not": "no-such-enable"}
+    check.build()
+    assert _states(check.json_load())[(uid, name)] == "valid"
 
 
 def _pattern_context(tmp_path: Path, results: list[dict],
@@ -762,6 +799,57 @@ Date
     # An absent finding has no section in a findings annex, so the inspection
     # names it by its identifier without a reference.
     assert "This inspection relates to CPC-7VCNIL (absent).\n" in text
+    # The section of an inspection leaves out a scope which is not enabled
+    item = package.director.item_cache["/pkg/inspection/finding-ok"]
+    scopes = item.data["links"][0]["scopes"]
+    scopes.append({
+        **scopes[0], "identifier": "CPC-DISABL",
+        "enabled-by": "no-such-enable"
+    })
+    package.director["/pkg/inspection/check"].build()
+    text = doc.substitute("${.:/inspection-group:1:/pkg/inspection/group}")
+    assert "CPC-DISABL" not in text
+    assert ":ref:`CPC-OVRINA <FindingCPCOVRINA>`" in text
+    # The section of an inspection shows the scopes which the check judged.
+    # The document may render under another enabled set than the check.
+    scopes[-1]["enabled-by"] = True
+    text = doc.substitute("${.:/inspection-group:1:/pkg/inspection/group}")
+    assert "CPC-DISABL" not in text
+    package.director["/pkg/inspection/check"].build()
+    scopes[-1]["enabled-by"] = "no-such-enable"
+    text = doc.substitute("${.:/inspection-group:1:/pkg/inspection/group}")
+    assert "CPC-DISABL" in text
+    package.director["/pkg/inspection/check"].build()
+    # The enabled set of the component of the inspection subject decides
+    # whether a scope is enabled, not the enabled set of the caller.
+    item_cache = package.director.item_cache
+    group = item_cache["/pkg/inspection/group"]
+    finding = SimpleNamespace(identifier="CPC-DISABL")
+    selection = ItemSelection(item_cache,
+                              [*item_cache.enabled_set, "no-such-enable"])
+    with item_cache.selection(selection):
+        text = doc.substitute("${.:/inspection-group:1:/pkg/inspection/group}")
+        assert inspected_findings(group)("/pkg/spamr/cppcheck",
+                                         finding) is None
+    assert "CPC-DISABL" not in text
+    # A scope has the state of the check of its own inspection subject.  The
+    # scope of another analysis with the same criteria is not enabled.
+    create_unique_link(
+        item, item_cache["/pkg/spamr/clang-analyzer"], {
+            "role": "inspection-subject",
+            "scopes": [{
+                **scopes[0], "enabled-by": "no-such-enable"
+            }],
+            "uid": "/pkg/spamr/clang-analyzer"
+        })
+    package.director["/pkg/inspection/check"].build()
+    report = package.director["/pkg/inspection/check"].json_load()
+    assert [
+        result["subject"] for result in report["results"]
+        if result["uid"] == item.uid and "CPC-OVRINA" in result["scope"]
+    ] == ["/pkg/spamr/cppcheck"]
+    text = doc.substitute("${.:/inspection-group:1:/pkg/inspection/group}")
+    assert text.count(":ref:`CPC-OVRINA <FindingCPCOVRINA>`") == 1
     # An error box lists the findings without an inspection by their
     # identifiers, each a reference to the section of the finding.
     assert "    - :ref:`CPC-GQY46Q <FindingCPCGQY46Q>`\n\n" \

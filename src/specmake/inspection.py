@@ -24,7 +24,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import enum
 import fnmatch
 import logging
@@ -33,8 +33,9 @@ import posixpath
 from typing import Any, Callable, Iterable, Iterator
 
 from specitems import (DirectoryOf, Item, Link, Person, Ranges, TextContent,
-                       data_digest, get_citation_group_members, hash_file,
-                       list_terms, locate_scope, scope_name, scope_ranges)
+                       is_enabled, data_digest, get_citation_group_members,
+                       hash_file, list_terms, locate_scope, scope_name,
+                       scope_ranges)
 from specitems import item_digest as specitems_item_digest
 
 from .directorystate import DirectoryState, subject_directory
@@ -117,6 +118,7 @@ class Result:
     scope: str
     detail: str
     identifier: str | None = None
+    subject: str | None = None
 
     def __str__(self) -> str:
         return f"{self.state.value.upper()} {self.uid} {self.scope}" \
@@ -126,6 +128,16 @@ class Result:
 def item_digest(item: Item) -> str:
     """ Return the digest of the item which an item scope covers. """
     return specitems_item_digest(item, ITEM_DIGEST_EXCLUDED_KEYS)
+
+
+def _is_scope_enabled(subject: Item, scope: dict) -> bool:
+    """
+    Return true, if the scope is enabled for the enabled set of the component
+    of its inspection subject, otherwise false.  The component of an analysis
+    is the configuration which produced its findings.
+    """
+    return is_enabled(subject.view["component"].selection.enabled_set,
+                      scope.get("enabled-by", True))
 
 
 def _scope_name(scope: dict) -> str:
@@ -497,6 +509,8 @@ def inspected_findings(group: Item, judged_only: bool = False) -> InspectionOf:
             continue
         for link in inspection.links_to_parents(_ROLE):
             for scope in link["scopes"]:
+                if not _is_scope_enabled(link.item, scope):
+                    continue
                 if scope["scope"] == "finding":
                     exact[(link.item.uid,
                            finding_identifier(scope))] = inspection
@@ -559,9 +573,11 @@ def check(items: Iterable[Item], state_of: StateOf, directory_of: DirectoryOf,
         results.extend(_check_relation(item))
         for link in item.links_to_parents(_ROLE):
             for scope in link["scopes"]:
-                results.append(
-                    _check_superseded(item, scope, link.item)
-                    or _check_scope(item, scope, link.item, context))
+                if not _is_scope_enabled(link.item, scope):
+                    continue
+                result = _check_superseded(item, scope, link.item) \
+                    or _check_scope(item, scope, link.item, context)
+                results.append(replace(result, subject=link.item.uid))
     for group in _items_of_type(items, _GROUP_TYPE):
         results.extend(_check_group(group, context))
     return results
@@ -592,7 +608,8 @@ def current_digests(items: Iterable[Item], state_of: StateOf,
     the current digest of their content, and for line ranges the lines which
     the content covers.  A link names the UID which the item links under
     "linked", also if the link resolves through a proxy.  A link to a
-    superseded inspection names the linked round under "superseded".  If the
+    superseded inspection names the linked round under "superseded".  A
+    scope which is not enabled reports its recorded digest.  If the
     linked round has exactly one current round, then the link reports this
     round, otherwise the linked round.
     """
@@ -611,7 +628,8 @@ def current_digests(items: Iterable[Item], state_of: StateOf,
                 target.uid,
                 "scopes": [
                     _current(scope, *context.locate(scope, target, item))
-                    for scope in link["scopes"]
+                    if _is_scope_enabled(link.item, scope) else _current(
+                        scope, scope["hash"], None) for scope in link["scopes"]
                 ]
             }
             if _is_superseded_inspection(link.item):
@@ -785,6 +803,7 @@ class InspectionCheck(DirectoryState):
                 "fails-strict": result.state.fails(strict=True),
                 "scope": result.scope,
                 "state": result.state.value,
+                "subject": result.subject,
                 "uid": result.uid
             } for result in results]
         }
@@ -863,11 +882,11 @@ def _methods(item: Item, format_member: Callable[[Link], str]) -> str:
 
 
 def _add_inspection(content: TextContent, mapper: BuildItemMapper, item: Item,
-                    states: dict[tuple[str, str], dict],
+                    states: dict[tuple[str, str | None, str], dict],
                     format_member: Callable[[Link], str]) -> None:
     with content.section(f"Inspection {item.uid}",
                          label=inspection_label(item)):
-        if (item.uid, "findings") in states:
+        if (item.uid, None, "findings") in states:
             with content.directive("error"):
                 content.wrap("This inspection relates to no finding of the "
                              "analyses which its group covers.")
@@ -891,22 +910,35 @@ def _add_inspection(content: TextContent, mapper: BuildItemMapper, item: Item,
         history = _history(item)
         if history:
             content.add_definition_item("Supersedes", ", ".join(history))
-        judgement = states.get((item.uid, "judgement"))
+        judgement = states.get((item.uid, None, "judgement"))
         if judgement is not None:
             content.add_definition_item("Judgement", judgement["state"])
-        findings: list[str] = []
-        for link in item.links_to_parents(_ROLE):
-            for scope in link["scopes"]:
-                name = _scope_name(scope)
-                state = states[(item.uid, name)]["state"]
-                if scope["scope"] == "finding":
-                    findings.append(
-                        _finding_term(content, scope["identifier"], state))
-                else:
-                    content.add_definition_item(
-                        content.escape(name),
-                        f"{content.escape(link.item.uid)}: {state}")
-        _add_inspected_findings(content, findings)
+        _add_scopes(content, item, states)
+
+
+def _add_scopes(content: TextContent, item: Item,
+                states: dict[tuple[str, str | None, str], dict]) -> None:
+    """
+    Add the scopes of the inspection which the check report has a state for.
+    """
+    findings: list[str] = []
+    for link in item.links_to_parents(_ROLE):
+        rendered: set[str] = set()
+        for scope in link["scopes"]:
+            name = _scope_name(scope)
+            result = states.get((item.uid, link.item.uid, name))
+            if result is None or name in rendered:
+                continue
+            rendered.add(name)
+            state = result["state"]
+            if scope["scope"] == "finding":
+                findings.append(
+                    _finding_term(content, scope["identifier"], state))
+            else:
+                content.add_definition_item(
+                    content.escape(name),
+                    f"{content.escape(link.item.uid)}: {state}")
+    _add_inspected_findings(content, findings)
 
 
 def render_group(content: TextContent, mapper: BuildItemMapper, group: Item,
@@ -927,7 +959,7 @@ def render_group(content: TextContent, mapper: BuildItemMapper, group: Item,
             citation group of a method.
     """
     states = {
-        (result["uid"], result["scope"]): result
+        (result["uid"], result["subject"], result["scope"]): result
         for result in report["results"]
     }
     with content.section(group["name"], label_tail=group.ident):

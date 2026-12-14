@@ -14,6 +14,13 @@ spec-example: null
 spec-info:
   dict:
     attributes:
+      enabled-by:
+        description: |
+          It shall define the conditions under which the scope is enabled.  The
+          enabled set of the component of the inspection subject is the enabled
+          set.  The check and the documents skip a scope which is not
+          enabled.  It inspects no finding and keeps its digest.
+        spec-type: enabled-by
       file:
         description: |
           It shall be the path of the artifact of the finding.  A file is
