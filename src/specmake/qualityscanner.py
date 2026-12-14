@@ -26,7 +26,9 @@
 
 import importlib.metadata
 import os
+import posixpath
 import re
+from collections.abc import Hashable
 from typing import Any, Iterator
 import urllib.parse
 
@@ -58,6 +60,14 @@ _DOCUMENT_SUFFIXES = (".md", ".rst")
 # A build step writes these attributes.  They are no specification text.
 _GENERATED_ATTRIBUTES = frozenset(("build-description", ))
 
+# The values of these attribute types are digests or identifiers.  They are
+# no specification text.
+_DENIED_TYPES = frozenset(
+    ("absolute-uid", "inspection-optional-hash", "optional-sha256",
+     "optional-sha256-hex", "optional-sha512", "optional-sha512-hex",
+     "pkg-git-hash", "pkg-optional-git-hash", "pkg-optional-hash", "sha256",
+     "sha256-hex", "sha512", "sha512-hex", "spdx-license-identifier", "uid"))
+
 # The URI of an item artifact is relative to the specification directory
 # which contains the item file.  The URI of a document artifact is relative to
 # the directory of the document input, which the UID of the input names.
@@ -75,9 +85,87 @@ def _attribute_values(value: Any, path: str) -> Iterator[tuple[str, str]]:
             yield from _attribute_values(element, f"{path}[{index}]")
 
 
+class _Types:
+    """
+    Yields the string values of an item with the attribute type of each value
+    where the specification types of the item cache define it.
+    """
+
+    def __init__(self, item_cache: Any) -> None:
+        self._root = item_cache.type_provider.root_type_uid
+        self._specs: dict[str, dict] = {}
+        uid_by_name: dict[str | None, str] = {}
+        self._refinements: dict[str, tuple[str, dict[Any, str]]] = {}
+        for spec in item_cache.items_by_type.get("spec", []):
+            uid = spec.uid
+            data = spec.data
+            self._specs[uid] = data["spec-info"]
+            uid_by_name[data["spec-type"]] = uid
+            for link in data["links"]:
+                if link["role"] == "spec-refinement":
+                    parent = posixpath.normpath(
+                        posixpath.join(posixpath.dirname(uid), link["uid"]))
+                    self._refinements.setdefault(
+                        parent,
+                        (link["spec-key"], {}))[1][link["spec-value"]] = uid
+        self._uid_by_name = uid_by_name
+        self._denied = {
+            uid_by_name[name]
+            for name in _DENIED_TYPES if name in uid_by_name
+        }
+
+    def _attributes(self, uid: str,
+                    value: dict) -> tuple[dict[str, str], str | None]:
+        attributes: dict[str, str] = {}
+        generic = None
+        while True:
+            info = self._specs[uid].get("dict", {})
+            for key, attribute in info.get("attributes", {}).items():
+                attributes[key] = attribute["spec-type"]
+            generic = info.get("generic-attributes",
+                               {}).get("value-spec-type", generic)
+            key, refinements = self._refinements.get(uid, ("", {}))
+            discriminator = value.get(key)
+            refinement = refinements.get(discriminator) if isinstance(
+                discriminator, Hashable) else None
+            if refinement is None:
+                return attributes, generic
+            uid = refinement
+
+    def values(self, value: Any, path: str,
+               uid: str | None) -> Iterator[tuple[str, str]]:
+        """
+        Yield the path and the string value of each string value of the value
+        of the type with the UID which is not of a denied type.  A value of
+        an unknown type yields each string value.
+        """
+        if uid is None:
+            yield from _attribute_values(value, path)
+        elif uid in self._denied:
+            return
+        elif isinstance(value, dict):
+            attributes, generic = self._attributes(uid, value)
+            for key in sorted(value):
+                yield from self.values(
+                    value[key], f"{path}/{key}",
+                    self._uid_by_name.get(attributes.get(key, generic)))
+        elif isinstance(value, list):
+            element = self._uid_by_name.get(self._specs[uid].get(
+                "list", {}).get("spec-type"))
+            for index, item in enumerate(value):
+                yield from self.values(item, f"{path}[{index}]", element)
+        else:
+            yield from _attribute_values(value, path)
+
+    def item_values(self, data: dict) -> Iterator[tuple[str, str]]:
+        """ Yield the path and the value of each scanned string value. """
+        yield from self.values(data, "", self._root)
+
+
 class _Results:
 
-    def __init__(self) -> None:
+    def __init__(self, types: _Types) -> None:
+        self._types = types
         self.artifacts: list[dict[str, Any]] = []
         self.results: list[dict[str, Any]] = []
         self.base_ids: dict[str, Any] = {
@@ -136,7 +224,7 @@ class _Results:
             for key, value in item.data.items()
             if key not in _GENERATED_ATTRIBUTES
         }
-        for attribute, value in _attribute_values(data, ""):
+        for attribute, value in self._types.item_values(data):
             for line_number, line in enumerate(value.split("\n"), start=1):
                 for match in _WORD.finditer(line):
                     self.add(
@@ -228,7 +316,7 @@ class QualityScanner(DirectoryState):
         return True
 
     def run(self) -> None:
-        results = _Results()
+        results = _Results(_Types(self.item.cache))
         ignored = _ignored(self.item)
         for item in sorted(self.item.cache.values()):
             if item.uid not in ignored and item.enabled:

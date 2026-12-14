@@ -27,6 +27,9 @@
 import importlib.metadata
 import json
 from pathlib import Path
+from types import SimpleNamespace
+
+from specmake.qualityscanner import _Types
 
 from .util import create_package, get_and_clear_log
 
@@ -152,3 +155,95 @@ def test_qualityscanner(caplog, tmpdir):
     director.build_package()
     log = get_and_clear_log(caplog)
     assert "/pkg/deployment/quality-scanner: build is necessary" in log
+
+
+def test_qualityscanner_attribute_types(caplog, tmpdir):
+    package = create_package(caplog, Path(tmpdir), Path("spec-packagebuild"),
+                             ["quality-scanner"])
+    director = package.director
+    director.build_package()
+    # The scanner skips a value of a digest type.  It scans a value of an
+    # unknown attribute and a value whose type does not match.
+    document = director.item_cache["/pkg/source/quality-scanner-document"]
+    document["hash"] = "a-TBD-b"
+    document["links"][0]["hash"] = "a-TBC-b"
+    document["files"][0]["hash"] = "a-TBD-b"
+    document["x-unknown"] = {"x": ["TBD", 1]}
+    document["copyrights"] = "TBC"
+    scanner = director["/pkg/deployment/quality-scanner"]
+    scanner.run()
+    with open(scanner.file, "r", encoding="utf-8") as src:
+        run = json.load(src)["runs"][0]
+    assert [
+        _summary(run, result) for result in run["results"]
+        if result["locations"][0]["physicalLocation"]["artifactLocation"]
+        ["uriBaseId"] == "SPEC"
+    ] == [("/glossary/tbd", "/term", "TBD", 1, 1, "TBD"),
+          ("/pkg/source/quality-scanner-document", "/copyrights", "TBC", 1, 1,
+           "TBC"),
+          ("/pkg/source/quality-scanner-document", "/x-unknown/x[0]", "TBD", 1,
+           1, "TBD")]
+
+
+def test_qualityscanner_generic_attribute_types():
+
+    def _spec(uid: str, name: str, info: dict) -> SimpleNamespace:
+        return SimpleNamespace(uid=uid,
+                               data={
+                                   "spec-type": name,
+                                   "spec-info": info,
+                                   "links": []
+                               })
+
+    root = _spec(
+        "/root", "root", {
+            "dict": {
+                "generic-attributes": {
+                    "key-spec-type": "str",
+                    "value-spec-type": "value"
+                }
+            }
+        })
+    value = _spec(
+        "/value", "value", {
+            "dict": {
+                "attributes": {
+                    "digest": {
+                        "spec-type": "sha256"
+                    },
+                    "text": {
+                        "spec-type": "str"
+                    }
+                }
+            }
+        })
+    digest = _spec("/sha256", "sha256", {"str": {}})
+    item_cache = SimpleNamespace(
+        type_provider=SimpleNamespace(root_type_uid="/root"),
+        items_by_type={"spec": [root, value, digest]})
+    # The value of a generic attribute has the value type of the generic
+    # attributes, so its digest is no text.
+    assert list(
+        _Types(item_cache).item_values({"k": {
+            "digest": "TBD",
+            "text": "TBC"
+        }})) == [("/k/text", "TBC")]
+    # A refinement selects the type of the item.  A discriminator which is no
+    # hashable value selects no refinement.
+    root = _spec("/root", "root", {"dict": {}})
+    value.data["links"] = [{
+        "role": "spec-refinement",
+        "spec-key": "kind",
+        "spec-value": "v",
+        "uid": "root"
+    }]
+    item_cache.items_by_type["spec"] = [root, value, digest]
+    types = _Types(item_cache)
+    assert list(types.item_values({
+        "kind": "v",
+        "digest": "TBD"
+    })) == [("/kind", "v")]
+    assert list(types.item_values({
+        "kind": ["v"],
+        "digest": "TBD"
+    })) == [("/digest", "TBD"), ("/kind[0]", "v")]
