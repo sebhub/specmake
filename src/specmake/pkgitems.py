@@ -992,6 +992,14 @@ class PackageComponent(BuildItem):
         return other is self or other in self.ancestors(
         ) or self in other.ancestors()
 
+    def is_item_without_component_enabled(self, enabled_set: EnabledSet,
+                                          item: Item) -> bool:
+        """
+        Return true, if the item which belongs to no component is enabled for
+        the enabled set, otherwise false.
+        """
+        return is_enabled(enabled_set, item["enabled-by"])
+
     def is_item_enabled(self, enabled_set: EnabledSet, item: Item) -> bool:
         """
         Return true, if the item is enabled for the enabled set, otherwise
@@ -1005,7 +1013,7 @@ class PackageComponent(BuildItem):
         try:
             component_item = build_item_input(item, "component")
         except KeyError:
-            return is_enabled(enabled_set, item["enabled-by"])
+            return self.is_item_without_component_enabled(enabled_set, item)
         component = self.director[component_item.uid]
         assert isinstance(component, PackageComponent)
         if not self.is_related(component):

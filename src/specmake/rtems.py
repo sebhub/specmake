@@ -31,8 +31,8 @@ import logging
 import os
 from typing import Any, Callable
 
-from specitems import (EnabledSet, Item, ItemGetValueContext, ItemMapper,
-                       is_enabled, Link, SpecVerifier, SubstitutionError)
+from specitems import (EnabledSet, Item, ItemGetValueContext, ItemMapper, Link,
+                       SpecVerifier, SubstitutionError)
 from specitems.specformatter import SpecFormatter
 from specware import (augment_with_test_case_links, augment_with_test_links,
                       get_inline_enumerators, get_register_block_hosts,
@@ -40,8 +40,7 @@ from specware import (augment_with_test_case_links, augment_with_test_links,
                       recursive_is_enabled)
 
 from .pkgitems import (BuildItem, BuildItemFactory, BuildItemMapper,
-                       build_item_input, GenericPackageComponent,
-                       PackageBuildDirector, PackageComponent)
+                       GenericPackageComponent, PackageBuildDirector)
 from .specitemcache import SpecItemCacheBase
 
 
@@ -371,11 +370,6 @@ class RTEMSPackageComponent(GenericPackageComponent):
         self.description.add("""Provide settings for the RTEMS-specific
 component.""")
 
-    def is_item_enabled(self, enabled_set: EnabledSet, item: Item) -> bool:
-        try:
-            component_item = build_item_input(item, "component")
-        except KeyError:
-            return recursive_is_enabled(enabled_set, item)
-        component = self.director[component_item.uid]
-        assert isinstance(component, PackageComponent)
-        return is_enabled(component.selection.enabled_set, item["enabled-by"])
+    def is_item_without_component_enabled(self, enabled_set: EnabledSet,
+                                          item: Item) -> bool:
+        return recursive_is_enabled(enabled_set, item)

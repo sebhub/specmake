@@ -37,6 +37,7 @@ from specmake import (BuildItem, BuildItemFactory, BuildItemMapper,
                       BuildItemTypeProvider, build_item_input,
                       create_build_item_factory, PackageBuildDirector,
                       PackageComponent)
+from specmake.rtems import RTEMSPackageComponent
 
 from .util import create_package, create_test_director, get_and_clear_log
 
@@ -875,3 +876,8 @@ def test_component_scope_hides_unrelated_components(caplog, tmpdir):
     assert not sub_s.selection.is_enabled(item)
     item["enabled-by"] = "sub-sub-s"
     assert not sub_t.selection.is_enabled(item)
+
+    # An RTEMS component hides unrelated components in the same way
+    item["enabled-by"] = "sub-sub-t"
+    rtems_s = RTEMSPackageComponent(director, sub_s.item)
+    assert not rtems_s.selection.is_enabled(item)
