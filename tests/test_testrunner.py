@@ -385,3 +385,34 @@ def test_testrunner_do_not_run_per_executable(caplog, tmpdir):
     ran, not_run, _ = _build_and_get_ran(director, ["do-not-run.exe"])
     assert ran == ["b.exe"]
     assert not_run == ["do-not-run-via-link.exe", "do-not-run.exe"]
+
+
+def test_testrunner_executables(caplog, tmpdir):
+    package = create_package(caplog, Path(tmpdir), Path("spec-packagebuild"),
+                             ["run-tests"])
+    director = package.director
+    director.factory.add_constructor("pkg/test-runner/test", _PlainTestRunner)
+    director["/pkg/build/bsp"].load()
+    make_link = next(
+        director["/pkg/test-logs/bsp"].item.links_to_parents("make"))
+    make_link["params"] = {
+        "executables": [{
+            "include": "*.exe",
+            "exclude": ["/b.exe"]
+        }]
+    }
+    ran, not_run, _ = _build_and_get_ran(director, ["do-not-run.exe"])
+    assert ran == ["a.exe"]
+    assert not_run == ["do-not-run-via-link.exe", "do-not-run.exe"]
+
+    # The test runner substitutes the patterns
+    director["/pkg/test-runner/test"].item["params"] = {"name": "b"}
+    make_link["params"] = {"executables": "**/${.:/params/name}.exe"}
+    ran, not_run, _ = _build_and_get_ran(director, ["do-not-run.exe"])
+    assert ran == ["b.exe"]
+    assert not_run == []
+
+    make_link["params"] = {"executables": "other/*.exe"}
+    ran, not_run, _ = _build_and_get_ran(director, ["do-not-run.exe"])
+    assert ran == []
+    assert not_run == []

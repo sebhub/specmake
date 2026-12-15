@@ -69,6 +69,13 @@ spec-info:
       the maximum of *E* and the specified minimum timeout. Let *S* be *M* multiplied
       by the specified timeout scaler. The value *S* is passed to the test runner as
       the recommended timeout in seconds for each test executable.
+
+      The test runner runs the test executables of the source directory state.  If
+      the parameters of the make link to the test runner contain the key
+      ``executables``, then its value shall be a
+      :ref:`SpecTypeDirectoryStatePatternDefinition`.  The test runner runs only the
+      test executables which match with this pattern definition.  The patterns apply
+      to the base directory of the source directory state as in a directory state.
     mandatory-attributes: all
 spec-name: Test Runner Item Type
 spec-type: pkg-test-runner

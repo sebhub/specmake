@@ -36,6 +36,7 @@ from typing import Any
 from specitems import data_digest, is_enabled, Item, ItemGetValueContext
 
 from .directorystate import DirectoryState
+from .dirstatebase import match_patterns
 from .executablerecord import (ExecutableRecord, add_executable_record,
                                find_report, get_test_state_note, index_reports,
                                read_executable_record, reuse_report)
@@ -205,8 +206,15 @@ class TestRunner(BuildItem):
                 "%s: cannot reuse reports with "
                 "runner hash %s and report hash %s", self.uid,
                 self.get_runner_hash(), report_runner_hash)
+        patterns = (self.get("make-params", None)
+                    or {}).get("executables", None)
+        if patterns is not None:
+            selected = match_patterns(self.uid, source.directory, patterns)
         for path, digest in source.files_and_hashes():
             if not path.endswith(".exe") or path.endswith(".norun.exe"):
+                continue
+            if patterns is not None and os.path.relpath(
+                    path, source.directory) not in selected:
                 continue
             assert digest
             name = Path(path).name

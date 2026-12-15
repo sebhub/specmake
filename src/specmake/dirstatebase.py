@@ -111,6 +111,85 @@ def export_directory_state_data(item: Item, present: bool,
     return data
 
 
+def match_patterns(uid: str, base: str, patterns: Any) -> set[str]:
+    """
+    Return the paths relative to the base directory of the files which match
+    with the pattern definition.
+
+    String patterns, whether given directly or in a list, are treated as
+    include patterns.  For dictionary patterns, ``include`` must be
+    specified explicitly, while ``exclude`` is optional.  The following
+    pattern variants are supported:
+
+    .. code-block:: yaml
+
+        patterns: a.b
+
+    .. code-block:: yaml
+
+        patterns:
+          - a.b
+          - c.d
+
+    .. code-block:: yaml
+
+        patterns:
+          exclude:
+            - a.b
+            - c.d
+          include: e.f
+
+    .. code-block:: yaml
+
+        patterns:
+          exclude:
+            - a.b
+            - c.d
+          include:
+            - e.f
+            - g.h
+
+    .. code-block:: yaml
+
+        patterns:
+          - exclude: []
+            include: a.b
+          - include:
+              - c.d
+              - e.f
+    """
+    files: set[str] = set()
+    base_path = Path(base)
+    if isinstance(patterns, (dict, str)):
+        patterns = (patterns, )
+    for include_exclude in patterns:
+        more: set[str] = set()
+        if isinstance(include_exclude, str):
+            includes: Iterable[str] | str = include_exclude
+            excludes: Iterable[str] = tuple()
+        else:
+            includes = include_exclude["include"]
+            excludes = include_exclude.get("exclude", tuple())
+        if isinstance(includes, str):
+            includes = (includes, )
+        for include in includes:
+            logging.info("%s: add files matching '%s' in: %s", uid, include,
+                         base)
+            more.update(
+                os.path.relpath(path, base) for path in base_path.glob(include)
+                if path.is_symlink() or not path.is_dir())
+        for exclude in excludes:
+            exclude_files = set(
+                path for path in more
+                if fnmatch.fnmatch(os.path.join("/", path), exclude))
+            logging.info(
+                "%s: exclude files for pattern '%s': %s", uid, exclude,
+                [os.path.join(base, path) for path in sorted(exclude_files)])
+            more.difference_update(exclude_files)
+        files.update(more)
+    return files
+
+
 class DirectoryStateBase(BuildItem):
     """ Maintains a directory state. """
 
@@ -204,83 +283,10 @@ class DirectoryStateBase(BuildItem):
         """
         Load the files of the directory state according to the pattern
         definition.
-
-        String patterns, whether given directly or in a list, are treated as
-        include patterns.  For dictionary patterns, ``include`` must be
-        specified explicitly, while ``exclude`` is optional.  The following
-        pattern variants are supported:
-
-        .. code-block:: yaml
-
-            patterns: a.b
-
-        .. code-block:: yaml
-
-            patterns:
-              - a.b
-              - c.d
-
-        .. code-block:: yaml
-
-            patterns:
-              exclude:
-                - a.b
-                - c.d
-              include: e.f
-
-        .. code-block:: yaml
-
-            patterns:
-              exclude:
-                - a.b
-                - c.d
-              include:
-                - e.f
-                - g.h
-
-        .. code-block:: yaml
-
-            patterns:
-              - exclude: []
-                include: a.b
-              - include:
-                  - c.d
-                  - e.f
         """
         logging.info("%s: load pattern defined directory state: %s", self.uid,
                      base)
-        files: set[str] = set()
-        base_path = Path(base)
-        if isinstance(patterns, (dict, str)):
-            patterns = (patterns, )
-        for include_exclude in patterns:
-            more: set[str] = set()
-            if isinstance(include_exclude, str):
-                includes: Iterable[str] | str = include_exclude
-                excludes: Iterable[str] = tuple()
-            else:
-                includes = include_exclude["include"]
-                excludes = include_exclude.get("exclude", tuple())
-            if isinstance(includes, str):
-                includes = (includes, )
-            for include in includes:
-                logging.info("%s: add files matching '%s' in: %s", self.uid,
-                             include, base)
-                more.update(
-                    os.path.relpath(path, base)
-                    for path in base_path.glob(include)
-                    if path.is_symlink() or not path.is_dir())
-            for exclude in excludes:
-                exclude_files = set(
-                    path for path in more
-                    if fnmatch.fnmatch(os.path.join("/", path), exclude))
-                logging.info("%s: exclude files for pattern '%s': %s",
-                             self.uid, exclude, [
-                                 os.path.join(base, path)
-                                 for path in sorted(exclude_files)
-                             ])
-                more.difference_update(exclude_files)
-            files.update(more)
+        files = match_patterns(self.uid, base, patterns)
         self._directory_state_exclude(base, files)
         self._files = dict.fromkeys(files, None)
 
