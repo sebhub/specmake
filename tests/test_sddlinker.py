@@ -1948,6 +1948,22 @@ def test_sddlinker(caplog, tmp_path):
  */
 
 /**
+ * @struct StructBoth::[struct].__unnamed0__.__unnamed0__
+ *
+ * @par Traceability
+ * This design element is related to
+ * [spec:/rtems/if/struct-both](doc-ts-icd/html/requirements-and-design.html#specrtemsifstructboth).
+ */
+
+/**
+ * @union StructBoth::[union].__unnamed0__
+ *
+ * @par Traceability
+ * This design element is related to
+ * [spec:/rtems/if/struct-both](doc-ts-icd/html/requirements-and-design.html#specrtemsifstructboth).
+ */
+
+/**
  * @struct StructOnly
  *
  * @ingroup Blub

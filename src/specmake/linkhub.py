@@ -227,6 +227,9 @@ def _doxygen_type(name_info: dict[str, Any], elem: Any, parent: Any,
         assert elem.tag == "class"
         name = elem.text
         elem_info = {}
+        if parent.attrib.get("kind", "") in ("struct", "union"):
+            # Only the compound around a nested compound names it
+            elem_info["parent"] = f"tag/{parent.find('name').text}"
     elem_info["name"] = name
     _add_doxygen_item(name_info, elem, parent, f"tag/{name}", elem_info)
 
@@ -886,6 +889,10 @@ def _get_associated_items(name_info: dict[str, Any], spec: _NameSpec,
         return _get_group_items(name_info, spec, info)
     if name.startswith("file/"):
         file_info = info
+    elif "file" not in info and "parent" in info:
+        parent = info["parent"]
+        return _get_associated_items(name_info, spec, parent,
+                                     name_info[parent])
     else:
         try:
             file_info = name_info[f"file/{info['file']}"]
@@ -893,6 +900,18 @@ def _get_associated_items(name_info: dict[str, Any], spec: _NameSpec,
             raise ValueError(
                 f"'{name}' is not associated with a file: {info}") from err
     return _get_group_items(name_info, spec, file_info)
+
+
+def _get_parent_file(name_info: dict[str, Any], info: dict[str, Any]) -> str:
+    while "file" not in info:
+        info = name_info[info["parent"]]
+    return info["file"]
+
+
+def _add_parent_files(name_info: dict[str, Any]) -> None:
+    for info in name_info.values():
+        if isinstance(info, dict) and "file" not in info and "parent" in info:
+            info["file"] = _get_parent_file(name_info, info)
 
 
 def _augment_name_info_default(name_info: dict[str, Any], spec: _NameSpec,
@@ -969,6 +988,7 @@ def _augment_name_info(name_info: dict[str, Any], spec: _NameSpec) -> None:
         _AUGMENT_NAME_INFO.get(name[0:name.find("/")],
                                _augment_name_info_default)(name_info, spec,
                                                            name, info)
+    _add_parent_files(name_info)
     _check_mapping_completeness(spec)
 
 
