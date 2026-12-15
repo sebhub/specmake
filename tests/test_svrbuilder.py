@@ -274,6 +274,10 @@ driver, no Newlib reentrancy support, and no file system.
     + +-+
     | | `StructBoth </pkg/doc-ddf-sdd/html/structStructBoth.html>`__ |
     + +-+
+    | | `StructBoth::[struct].​__unnamed0​__.​__unnamed0​__ </pkg/doc-ddf-sdd/html/structStructBoth_1_1_0fstruct_0e_8____unnamed0_____8____unnamed0____.html>`__ |
+    + +-+
+    | | `StructBoth::[union].​__unnamed0​__ </pkg/doc-ddf-sdd/html/unionStructBoth_1_1_0funion_0e_8____unnamed0____.html>`__ |
+    + +-+
     | | `StructOnly </pkg/doc-ddf-sdd/html/structStructOnly.html>`__ |
     + +-+
     | | `Typedef </pkg/doc-ddf-sdd/html/group__Blub.html#gaedec7b8d93c84ed3293e685c1e0b444e>`__ |
@@ -845,6 +849,10 @@ driver, no Newlib reentrancy support, and no file system.
     +-+-+
     | `StructBoth </pkg/doc-ddf-sdd/html/group__Blub.html#gafc3408bd38e181fb80afd4d06fec20ff>`__ | `bar​/more​/blub.h </pkg/doc-ddf-sdd/html/blub_8h.html>`__ |
     +-+-+
+    | `StructBoth::[struct].​__unnamed0​__.​__unnamed0​__ </pkg/doc-ddf-sdd/html/structStructBoth_1_1_0fstruct_0e_8____unnamed0_____8____unnamed0____.html>`__ | `bar​/more​/blub.h </pkg/doc-ddf-sdd/html/blub_8h.html>`__ |
+    +-+-+
+    | `StructBoth::[union].​__unnamed0​__ </pkg/doc-ddf-sdd/html/unionStructBoth_1_1_0funion_0e_8____unnamed0____.html>`__ | `bar​/more​/blub.h </pkg/doc-ddf-sdd/html/blub_8h.html>`__ |
+    +-+-+
     | `StructOnly </pkg/doc-ddf-sdd/html/structStructOnly.html>`__ | `bar​/more​/blub.h </pkg/doc-ddf-sdd/html/blub_8h.html>`__ |
     +-+-+
     | `TASK​_ATTRIBUTES </pkg/doc-ddf-sdd/html/group__RtemsValMemBasic.html#ga3dc0e0bff99404cd412e8459753cd551>`__ | `tests​/mem​-rtems​-basic.c </pkg/doc-ddf-sdd/html/mem-rtems-basic_8c.html>`__ |
@@ -1225,6 +1233,10 @@ driver, no Newlib reentrancy support, and no file system.
     | `StructBoth </pkg/doc-ddf-sdd/html/structStructBoth.html>`__ | `spec:/​rtems/​if/​struct-both </pkg/doc-ts-icd/html/requirements-and-design.html#specrtemsifstructboth>`__ |
     +-+-+
     | `StructBoth </pkg/doc-ddf-sdd/html/group__Blub.html#gafc3408bd38e181fb80afd4d06fec20ff>`__ | `spec:/​rtems/​if/​struct-both </pkg/doc-ts-icd/html/requirements-and-design.html#specrtemsifstructboth>`__ |
+    +-+-+
+    | `StructBoth::[struct].​__unnamed0​__.​__unnamed0​__ </pkg/doc-ddf-sdd/html/structStructBoth_1_1_0fstruct_0e_8____unnamed0_____8____unnamed0____.html>`__ | `spec:/​rtems/​if/​struct-both </pkg/doc-ts-icd/html/requirements-and-design.html#specrtemsifstructboth>`__ |
+    +-+-+
+    | `StructBoth::[union].​__unnamed0​__ </pkg/doc-ddf-sdd/html/unionStructBoth_1_1_0funion_0e_8____unnamed0____.html>`__ | `spec:/​rtems/​if/​struct-both </pkg/doc-ts-icd/html/requirements-and-design.html#specrtemsifstructboth>`__ |
     +-+-+
     | `StructOnly </pkg/doc-ddf-sdd/html/structStructOnly.html>`__ | `spec:/​rtems/​if/​struct-only </pkg/doc-ts-icd/html/requirements-and-design.html#specrtemsifstructonly>`__ |
     +-+-+

@@ -126,6 +126,13 @@ def test_linkhub(caplog, tmp_path):
 
     assert get_kind(item_cache["/rtems/if/func"]) == "directive"
 
+    name_info = link_hub.get_sdd_name_info(None)
+    items = name_info["tag/StructBoth"]["items"]
+    assert items
+    assert name_info["tag/StructBoth::[union].__unnamed0__"]["items"] == items
+    assert name_info["tag/StructBoth::[struct].__unnamed0__.__unnamed0__"][
+        "items"] == items
+
 
 def test_linkhub_no_test_to_req(caplog, tmp_path):
     package = create_package(caplog, tmp_path, Path("spec-packagebuild"),

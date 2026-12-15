@@ -1407,8 +1407,32 @@
     </member>
   </compound>
   <compound kind="struct">
+    <name>StructBoth::[struct].__unnamed0__.__unnamed0__</name>
+    <filename>structStructBoth_1_1_0fstruct_0e_8____unnamed0_____8____unnamed0____.html</filename>
+    <member kind="variable">
+      <type>int</type>
+      <name>c</name>
+      <anchorfile>structStructBoth_1_1_0fstruct_0e_8____unnamed0_____8____unnamed0____.html</anchorfile>
+      <anchor>a4a8a08f09d37b73795649038408b5f33</anchor>
+      <arglist></arglist>
+    </member>
+  </compound>
+  <compound kind="union">
+    <name>StructBoth::[union].__unnamed0__</name>
+    <filename>unionStructBoth_1_1_0funion_0e_8____unnamed0____.html</filename>
+    <class kind="struct">StructBoth::[struct].__unnamed0__.__unnamed0__</class>
+    <member kind="variable">
+      <type>int</type>
+      <name>b</name>
+      <anchorfile>unionStructBoth_1_1_0funion_0e_8____unnamed0____.html</anchorfile>
+      <anchor>a92eb5ffee6ae2fec3ad71c777531578f</anchor>
+      <arglist></arglist>
+    </member>
+  </compound>
+  <compound kind="struct">
     <name>StructBoth</name>
     <filename>structStructBoth.html</filename>
+    <class kind="union">StructBoth::[union].__unnamed0__</class>
     <member kind="variable">
       <type>int</type>
       <name>a</name>
