@@ -24,9 +24,14 @@ spec-info:
         spec-type: list-str
     description: |
       This set of attributes specifies a path rule of a repository filter. A path
-      element which ends with a slash is a directory prefix. Any other path element
-      is an exact path relative to the repository root. For each path of a commit,
-      the longest matching element of the enabled rules decides whether the filter
+      element which contains ``*``, ``?`` or ``[`` is a glob relative to the
+      repository root. The ``*`` and the ``?`` match within one directory, the
+      ``**`` matches across directories, and the ``**/`` matches no directory
+      too. A glob shall be in a drop list only. The filter drops each path which
+      matches a glob of the enabled rules. A path element which ends with a slash
+      is a directory prefix. Any other path element is an exact path relative to
+      the repository root. For each path of a commit which matches no glob, the
+      longest matching element of the enabled rules decides whether the filter
       keeps the path. The filter keeps a path which no element matches. An element
       shall not be in the drop list and the keep list of enabled rules.
     mandatory-attributes: all

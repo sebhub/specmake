@@ -28,6 +28,7 @@ import contextlib
 import dataclasses
 import functools
 import logging
+import re
 import subprocess
 from typing import Any, Iterable
 
@@ -36,7 +37,7 @@ from specitems import EnabledSet, Item, data_digest, is_enabled
 from specware import run_command
 
 from .contentfilter import (ContentFilter, Files, RunAttributeActions,
-                            Substitute)
+                            Substitute, glob_to_regex)
 
 _REF = "refs/heads/repository-filter"
 
@@ -49,15 +50,21 @@ def _decode(path: bytes) -> str:
     return path.decode("utf-8", "surrogateescape")
 
 
+def _is_glob(element: str) -> bool:
+    return any(char in element for char in "*?[")
+
+
 @dataclasses.dataclass
 class RepositoryFilter:
     """
     Represents the enabled rules of a repository filter item.
 
-    A rule element which ends with a slash is a directory prefix.  Any other
-    element is an exact path.  The longest element which matches a path
-    decides whether the path is kept.  A path which no element matches is
-    kept.  An item which an item closure drops decides before the elements.
+    A rule element which contains ``*``, ``?`` or ``[`` is a glob of a drop
+    list.  A path which matches a glob is dropped.  A rule element which ends
+    with a slash is a directory prefix.  Any other element is an exact path.
+    The longest prefix or path element which matches a path decides whether
+    the path is kept.  A path which no element matches is kept.  An item which
+    an item closure drops and a glob decide before the other elements.
     The content rules apply to each kept file.
     """
     uid: str
@@ -66,6 +73,13 @@ class RepositoryFilter:
     content_rules: list[dict] = dataclasses.field(default_factory=list)
     content_filter: ContentFilter = dataclasses.field(
         default_factory=ContentFilter)
+    drop_globs: dict[str, re.Pattern] = dataclasses.field(init=False)
+
+    def __post_init__(self) -> None:
+        self.drop_globs = {
+            element: glob_to_regex(element)
+            for element in self.path_rules if _is_glob(element)
+        }
 
     def digest(self) -> str:
         """ Return the digest of the enabled rules. """
@@ -80,6 +94,8 @@ class RepositoryFilter:
     def keep(self, path: str) -> bool:
         """ Return true, if the path passes the filter. """
         if path in self.content_filter.dropped_paths:
+            return False
+        if any(glob.fullmatch(path) for glob in self.drop_globs.values()):
             return False
         keep = self.path_rules.get(path)
         end = path.rfind("/")
@@ -111,6 +127,21 @@ class RepositoryFilter:
                 "of the baseline %s, they stay unchanged up to the first "
                 "filtered commit which changes them", self.uid, index, kind,
                 uid, count, self.baseline)
+
+    def _warn_unused_globs(self, directory: str, commit: str) -> None:
+        if not self.drop_globs:
+            return
+        output = subprocess.run(
+            ["git", "ls-tree", "-r", "-z", "--name-only", commit],
+            cwd=directory,
+            check=True,
+            capture_output=True).stdout
+        paths = [path for path in map(_decode, output.split(b"\0")) if path]
+        for element, glob in self.drop_globs.items():
+            if not any(glob.fullmatch(path) for path in paths):
+                logging.warning(
+                    "%s: the glob '%s' matches no path of commit %s", self.uid,
+                    element, commit)
 
     def prepare_content_filter(self, files: Files) -> None:
         """
@@ -168,6 +199,7 @@ class RepositoryFilter:
         assert status == 0
         self._prepare_content_filter(directory, commit)
         self._warn_baseline_paths(directory)
+        self._warn_unused_globs(directory, commit)
         filtered_blobs: dict[tuple[bytes, bytes], bytes] = {}
 
         def filename_callback(filename: bytes) -> bytes | None:
@@ -214,6 +246,9 @@ def export_no_data(_item: Item, _present: bool, _built_later: bool) -> None:
 def _add_elements(uid: str, path_rules: dict[str, bool], elements: list[str],
                   keep: bool) -> None:
     for element in elements:
+        if keep and _is_glob(element):
+            raise ValueError(f"{uid}: the keep list element '{element}' "
+                             "is a glob")
         other = path_rules.setdefault(element, keep)
         if other != keep:
             raise ValueError(f"{uid}: the path rule element '{element}' "

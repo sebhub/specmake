@@ -122,6 +122,49 @@ def test_repository_filter_keep():
     assert repository_filter.digest() != digest
 
 
+def test_repository_filter_keep_glob():
+    repository_filter = RepositoryFilter(
+        "/f", _BASELINE, {
+            "a/": False,
+            "a/b/": True,
+            "a/b/c.md": True,
+            "**/c.md": False,
+            "x/?.txt": False,
+            "y/[ab]": False
+        })
+    assert not repository_filter.keep("c.md")
+    assert not repository_filter.keep("a/b/c.md")
+    assert repository_filter.keep("a/b/d.md")
+    assert not repository_filter.keep("x/e.txt")
+    assert repository_filter.keep("x/ef.txt")
+    assert repository_filter.keep("x/z/e.txt")
+    assert not repository_filter.keep("y/a")
+    assert repository_filter.keep("y/c")
+    assert list(
+        repository_filter.drop_globs) == ["**/c.md", "x/?.txt", "y/[ab]"]
+
+
+def test_repository_filter_warning_unused_glob(caplog, tmpdir):
+    caplog.set_level(logging.WARNING)
+    directory = str(tmpdir)
+    _git(directory, "init", "--quiet")
+    baseline = _commit(directory, "Add files", {"a.c": "x\n"})
+    tip = _commit(directory, "Add more files", {
+        "b/c.c": "x\n",
+        "b/context.md": "x\n"
+    })
+    repository_filter = RepositoryFilter("/f", baseline, {
+        "**/context.md": False,
+        "**/registers.md": False
+    })
+    filtered = repository_filter.run(directory, tip)
+    assert ("/f: the glob '**/registers.md' matches no path of commit "
+            f"{tip}") in caplog.text
+    assert "the glob '**/context.md'" not in caplog.text
+    assert _git(directory, "ls-tree", "-r", "--name-only",
+                filtered).splitlines() == ["a.c", "b/c.c"]
+
+
 def test_repository_filter_history(caplog, tmpdir):
     caplog.set_level(logging.WARNING)
     buildspace, workspace = _create_buildspace(tmpdir, _SPEC)
@@ -184,6 +227,12 @@ def _drop_and_keep(workspace):
     rule["keep"] = [".eb/"]
 
 
+def _keep_glob(workspace):
+    rule = workspace.cache["/filter"]["path-rules"][1]
+    rule["enabled-by"] = True
+    rule["keep"] = ["**/*.md"]
+
+
 def _bad_baseline(workspace):
     workspace.cache["/filter"]["baseline"] = "a" * 40
     workspace.director["/repo"].item["origin-commit"] = None
@@ -197,6 +246,7 @@ def _bad_origin_commit(workspace):
 
 @pytest.mark.parametrize("modify, match", [
     (_drop_and_keep, "'.eb/' is in an enabled drop and keep list"),
+    (_keep_glob, "the keep list element '\\*\\*/\\*.md' is a glob"),
     (_bad_baseline, "is no ancestor of commit"),
     (_bad_origin_commit, "is no ancestor of the baseline"),
 ])
