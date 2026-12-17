@@ -193,7 +193,8 @@ def _gather_gap_areas(
                 "%s: for target %s gather code coverage gap "
                 "verifications from %s for file: %s", uid, target_uid,
                 child.uid, file_path)
-            gaps: _SpotToJustification = {}
+            gaps = verifications.setdefault(scope_name,
+                                            {}).setdefault(file_path, {})
             for line in file["lines"]:
                 line_number = line["line"]
                 logging.info("%s: add line coverage gap justification at %s",
@@ -212,7 +213,6 @@ def _gather_gap_areas(
                     "%s: add function coverage gap justification for %s()",
                     uid, function_name)
                 gaps[f"function/{function_name}"] = child.uid, ""
-            verifications.setdefault(scope_name, {})[file_path] = gaps
 
 
 def _gather_coverage_gap_verifications(uid: str, target: Item,

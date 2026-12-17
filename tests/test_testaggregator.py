@@ -202,7 +202,7 @@ def test_limits_order():
 
 class _GapItem(dict):
 
-    def __init__(self, uid, file_path, may_be_covered):
+    def __init__(self, uid, file_path, may_be_covered, line=10):
         super().__init__({
             "areas": {
                 "Scope": {
@@ -210,7 +210,7 @@ class _GapItem(dict):
                         "branches": [],
                         "functions": [],
                         "lines": [{
-                            "line": 10,
+                            "line": line,
                             "md5": "d0"
                         }]
                     }
@@ -288,3 +288,21 @@ def test_covered_gap_which_may_be_covered():
     coverage["verifications"] = {"src/a.c": {"line/10": ("/gap/a", "d0")}}
     summary = testaggregator._CoverageSummary(_Aggregator(), coverage)
     assert "Unrelated code coverage justifications" not in summary.issues
+
+
+def test_gather_gaps_of_items_for_one_file():
+    verifications = {}
+    testaggregator._gather_coverage_gap_verifications(
+        "/pkg/aggregate",
+        _GapTarget([
+            _GapItem("/gap/a", "src/a.c", None),
+            _GapItem("/gap/b", "src/a.c", None, 20)
+        ]), verifications, set())
+    assert verifications == {
+        "Scope": {
+            "src/a.c": {
+                "line/10": ("/gap/a", "d0"),
+                "line/20": ("/gap/b", "d0")
+            }
+        }
+    }
