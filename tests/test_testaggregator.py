@@ -116,11 +116,15 @@ def _file_coverage(file_path, count):
         "file":
         file_path,
         "lines": [{
-            "line_number": 10,
-            "count": count,
-            "gcovr/md5": "d0",
+            "line_number":
+            10,
+            "count":
+            count,
+            "gcovr/md5":
+            "d0",
             "branches": [{
                 "count": count,
+                "source_block_id": 2,
                 "destination_block_id": 3
             }]
         }],
@@ -202,12 +206,12 @@ def test_limits_order():
 
 class _GapItem(dict):
 
-    def __init__(self, uid, file_path, may_be_covered, line=10):
+    def __init__(self, uid, file_path, may_be_covered, line=10, branches=None):
         super().__init__({
             "areas": {
                 "Scope": {
                     file_path: {
-                        "branches": [],
+                        "branches": branches or [],
                         "functions": [],
                         "lines": [{
                             "line": line,
@@ -245,7 +249,7 @@ def test_gather_gaps_which_may_be_covered():
             _GapItem("/gap/a", "src/a.c", True),
             _GapItem("/gap/b", "src/b.c", False),
             _GapItem("/gap/c", "src/c.c", None)
-        ]), verifications, may_be_covered)
+        ]), verifications, may_be_covered, set())
     assert may_be_covered == {"/gap/a"}
     assert verifications == {
         "Scope": {
@@ -297,7 +301,7 @@ def test_gather_gaps_of_items_for_one_file():
         _GapTarget([
             _GapItem("/gap/a", "src/a.c", None),
             _GapItem("/gap/b", "src/a.c", None, 20)
-        ]), verifications, set())
+        ]), verifications, set(), set())
     assert verifications == {
         "Scope": {
             "src/a.c": {
@@ -306,3 +310,72 @@ def test_gather_gaps_of_items_for_one_file():
             }
         }
     }
+
+
+def _gather_branches(branches, enabled_set):
+    verifications = {}
+    testaggregator._gather_coverage_gap_verifications(
+        "/pkg/aggregate",
+        _GapTarget([
+            _GapItem("/gap/a",
+                     "src/a.c",
+                     None,
+                     branches=[{
+                         "branches": branches,
+                         "line": 30,
+                         "md5": "d1"
+                     }])
+        ]), verifications, set(), enabled_set)
+    return sorted(spot for spot in verifications["Scope"]["src/a.c"]
+                  if spot.startswith("branch/"))
+
+
+def test_gather_gap_branch_variants():
+    branches = [
+        1, "2-3", {
+            "enabled-by": "a",
+            "branches": [4]
+        }, {
+            "enabled-by": "b",
+            "branches": ["5-6"]
+        }
+    ]
+    assert _gather_branches(branches, {"a", "b"}) == [
+        "branch/30/1", "branch/30/2-3", "branch/30/4"
+    ]
+    assert _gather_branches(
+        branches, {"b"}) == ["branch/30/1", "branch/30/2-3", "branch/30/5-6"]
+    assert _gather_branches(branches,
+                            set()) == ["branch/30/1", "branch/30/2-3"]
+    branches.append({"enabled-by": True, "branches": [7]})
+    assert _gather_branches(
+        branches, set()) == ["branch/30/1", "branch/30/2-3", "branch/30/7"]
+
+
+def test_branch_number_on_report_with_blocks():
+    coverage = {
+        "files": [_file_coverage("src/a.c", 0)],
+        "html-directory": "html",
+        "limits-by-area": {
+            "overall": _limits(0.0),
+            "per-file": _limits(0.0)
+        },
+        "scope": "Scope",
+        "target-uid": "/target/simulator",
+        "verifications": {
+            "src/a.c": {
+                "branch/10/3": ("/gap/a", "d0")
+            }
+        }
+    }
+    summary = testaggregator._CoverageSummary(_Aggregator(), coverage)
+    assert summary.overall["branch-justified"] == 0
+    assert "Unrelated code coverage justifications" in summary.issues
+    coverage["verifications"] = {
+        "src/a.c": {
+            "branch/10/2-3": ("/gap/a", "d0")
+        }
+    }
+    summary = testaggregator._CoverageSummary(_Aggregator(), coverage)
+    assert summary.overall["branch-justified"] == 1
+    assert "Unrelated code coverage justifications" not in summary.issues

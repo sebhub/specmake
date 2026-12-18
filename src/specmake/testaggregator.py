@@ -32,16 +32,17 @@ import hashlib
 import itertools
 import logging
 import os
-from typing import Any, NamedTuple
+from typing import Any, Iterator, NamedTuple
 
-from specitems import (Item, ROW_SPAN, SphinxContent, TextContent,
-                       link_is_enabled, make_label, to_collection)
+from specitems import (EnabledSet, Item, ROW_SPAN, SphinxContent, TextContent,
+                       is_enabled, link_is_enabled, make_label, to_collection)
 from specware import CodeMapper
 
 from .directorystate import DirectoryState
 from .notruncoverage import (add_coverage_across_targets, add_not_run_section,
-                             is_complete_evidence, not_run_by_scope_of,
-                             not_run_issues, not_run_spots)
+                             branch_name, is_complete_evidence,
+                             not_run_by_scope_of, not_run_issues,
+                             not_run_spots)
 from .pkgitems import BuildItem, BuildItemMapper, PackageBuildDirector
 from .rtems import RTEMSItemCache
 from .sphinxbuilder import spacify
@@ -184,48 +185,75 @@ def _gather_test_error_verifications(item: Item,
         verifications[item_2.uid] = item.uid
 
 
-def _gather_gap_areas(
-        uid: str, target_uid: str, child: Item,
-        verifications: dict[str, _FileToSpotJustification]) -> None:
+def _select_branch_names(enabled_set: EnabledSet,
+                         branches: list) -> Iterator[int | str]:
+    """
+    Yield the branch names of a branch list of a code coverage gap.
+
+    A name in the list applies always.  Of the variants in the list, the first
+    one which the enabled set selects applies.
+    """
+    variant_selected = False
+    for branch in branches:
+        if isinstance(branch, dict):
+            if variant_selected or not is_enabled(enabled_set,
+                                                  branch["enabled-by"]):
+                continue
+            variant_selected = True
+            yield from branch["branches"]
+        else:
+            yield branch
+
+
+def _add_gaps_of_file(uid: str, child: Item, file: dict,
+                      gaps: _SpotToJustification,
+                      enabled_set: EnabledSet) -> None:
+    for line in file["lines"]:
+        line_number = line["line"]
+        logging.info("%s: add line coverage gap justification at %s", uid,
+                     line_number)
+        gaps[f"line/{line_number}"] = child.uid, line["md5"]
+    for branches in file["branches"]:
+        line_number = branches["line"]
+        for branch in _select_branch_names(enabled_set, branches["branches"]):
+            line_branch = f"{line_number}/{branch}"
+            logging.info("%s: add branch coverage gap justification at %s",
+                         uid, line_branch)
+            gaps[f"branch/{line_branch}"] = child.uid, branches["md5"]
+    for function_name in file["functions"]:
+        logging.info("%s: add function coverage gap justification for %s()",
+                     uid, function_name)
+        gaps[f"function/{function_name}"] = child.uid, ""
+
+
+def _gather_gap_areas(uid: str, target_uid: str, child: Item,
+                      verifications: dict[str, _FileToSpotJustification],
+                      enabled_set: EnabledSet) -> None:
     for scope_name, scope in child["areas"].items():
         for file_path, file in scope.items():
             logging.info(
                 "%s: for target %s gather code coverage gap "
                 "verifications from %s for file: %s", uid, target_uid,
                 child.uid, file_path)
-            gaps = verifications.setdefault(scope_name,
-                                            {}).setdefault(file_path, {})
-            for line in file["lines"]:
-                line_number = line["line"]
-                logging.info("%s: add line coverage gap justification at %s",
-                             uid, line_number)
-                gaps[f"line/{line_number}"] = child.uid, line["md5"]
-            for branches in file["branches"]:
-                line_number = branches["line"]
-                for branch in branches["branches"]:
-                    line_branch = f"{line_number}/{branch}"
-                    logging.info(
-                        "%s: add branch coverage gap justification at %s", uid,
-                        line_branch)
-                    gaps[f"branch/{line_branch}"] = child.uid, branches["md5"]
-            for function_name in file["functions"]:
-                logging.info(
-                    "%s: add function coverage gap justification for %s()",
-                    uid, function_name)
-                gaps[f"function/{function_name}"] = child.uid, ""
+            _add_gaps_of_file(
+                uid, child, file,
+                verifications.setdefault(scope_name,
+                                         {}).setdefault(file_path, {}),
+                enabled_set)
 
 
 def _gather_coverage_gap_verifications(uid: str, target: Item,
                                        verifications: dict[
                                            str, _FileToSpotJustification],
-                                       may_be_covered: set[str]) -> None:
+                                       may_be_covered: set[str],
+                                       enabled_set: EnabledSet) -> None:
     for child in itertools.chain(target.parents("verification-by"),
                                  target.children("verification")):
         if not child.type.startswith("verification/code-coverage-gap"):
             continue
         if child.get("may-be-covered", False):
             may_be_covered.add(child.uid)
-        _gather_gap_areas(uid, target.uid, child, verifications)
+        _gather_gap_areas(uid, target.uid, child, verifications, enabled_set)
 
 
 def _add_coverage_table(content: SphinxContent, mapper: BuildItemMapper,
@@ -615,16 +643,7 @@ class _CoverageSummary:
         else:
             file_path = stats["file-path"]
 
-            # Since GCC 14, the JSON gcov output is used by gcovr.  In this
-            # case, branches are identified by a "source_block_id" and
-            # "destination_block_id" pair.  The "source_block_id" is the same
-            # for all branches of a line.  In GCC 13 or earlier, a "branchno"
-            # is used.  This means that the branch identification depends on
-            # the target GCC version.
-            branchno = branch.get("destination_block_id",
-                                  branch.get("branchno", -1))
-
-            line_branch = f"{line['line_number']}/{branchno}"
+            line_branch = f"{line['line_number']}/{branch_name(branch)}"
             justification = spot_to_justification.pop(f"branch/{line_branch}",
                                                       None)
             if justification is None:
@@ -764,9 +783,9 @@ class TestAggregator(BuildItem):
             coverage_gap_verifications: dict[str,
                                              _FileToSpotJustification] = {}
             may_be_covered: set[str] = set()
-            _gather_coverage_gap_verifications(self.uid, target.item,
-                                               coverage_gap_verifications,
-                                               may_be_covered)
+            _gather_coverage_gap_verifications(
+                self.uid, target.item, coverage_gap_verifications,
+                may_be_covered, self.component.selection.enabled_set)
             target_data = {
                 "configs": [],
                 "not-run-justifications": {},

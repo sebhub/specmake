@@ -41,6 +41,20 @@ from .sphinxbuilder import spacify
 _Data = dict[str, Any]
 
 
+def branch_name(branch: _Data) -> str:
+    """
+    Get the name of a branch of a gcovr JSON report.
+
+    The name of a branch with a source and a destination block is
+    ``<source>-<destination>``.  The name of a branch without blocks is its
+    ``branchno``.
+    """
+    if "destination_block_id" in branch:
+        return (f"{branch['source_block_id']}-"
+                f"{branch['destination_block_id']}")
+    return str(branch["branchno"])
+
+
 def covered_spots(report: _Data) -> dict[str, list[str]]:
     """
     Get the covered spots of a gcovr JSON report by file.
@@ -58,9 +72,8 @@ def covered_spots(report: _Data) -> dict[str, list[str]]:
                 spots.add(f"line/{line_number}")
             for branch in line["branches"]:
                 if branch["count"] > 0:
-                    branchno = branch.get("destination_block_id",
-                                          branch.get("branchno", -1))
-                    spots.add(f"branch/{line_number}/{branchno}")
+                    spots.add(f"branch/{line_number}/"
+                              f"{branch_name(branch)}")
         for function in file_coverage["functions"]:
             if function.get("execution_count", 0) > 0:
                 spots.add(f"function/{function['name']}")

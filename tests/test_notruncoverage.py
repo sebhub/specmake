@@ -33,8 +33,8 @@ import specmake
 from specitems import SphinxContent
 
 from specmake.notruncoverage import (add_coverage_across_targets,
-                                     add_not_run_section, count_spots,
-                                     covered_spots)
+                                     add_not_run_section, branch_name,
+                                     count_spots, covered_spots)
 from specmake.testaggregator import _CoverageSummary
 from specmake.testrunner import do_not_run_names, gather_do_not_run
 
@@ -78,6 +78,7 @@ def _file_coverage(line_count, branch_count, function_count):
             "d0",
             "branches": [{
                 "count": branch_count,
+                "source_block_id": 2,
                 "destination_block_id": 3
             }]
         }],
@@ -101,9 +102,17 @@ def _summary(not_run_groups):
         })
 
 
+def test_branch_name():
+    assert branch_name({
+        "source_block_id": 2,
+        "destination_block_id": 3
+    }) == "2-3"
+    assert branch_name({"branchno": 1}) == "1"
+
+
 def test_covered_spots():
     spots = covered_spots({"files": [_file_coverage(7, 7, 7)]})
-    assert spots == {"a.c": ["branch/10/3", "function/f", "line/10"]}
+    assert spots == {"a.c": ["branch/10/2-3", "function/f", "line/10"]}
     assert count_spots(spots) == {"branch": 1, "function": 1, "line": 1}
     assert covered_spots({"files": [_file_coverage(0, 0, 0)]}) == {}
 
@@ -291,7 +300,7 @@ def test_not_run_coverage(caplog, tmpdir, monkeypatch, optional_attributes):
     assert groups[0]["not-measured"] == []
     assert groups[0]["counts"] == {"branch": 1, "function": 1, "line": 1}
     assert groups[0]["covered"] == {
-        "a.c": ["branch/10/3", "function/f", "line/10"]
+        "a.c": ["branch/10/2-3", "function/f", "line/10"]
     }
 
     # The other target does not run the test either, so nothing is measured
@@ -349,7 +358,7 @@ def test_a_file_of_mixed_gaps_belongs_to_the_excluded_tests():
                 "executables": ["a.exe"],
                 "justification": "The target has no device for it.\n",
                 "covered": {
-                    "a.c": ["branch/10/3", "function/f"]
+                    "a.c": ["branch/10/2-3", "function/f"]
                 }
             }],
             "scope":
