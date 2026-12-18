@@ -82,9 +82,10 @@ class _Client:
         # pylint: disable=too-many-positional-arguments
         self.remote = remote
         self.wait_timeout = wait_timeout
+        self.poll_interval = poll_interval
 
     def describe_target(self, target):
-        return f"git {self.remote} {self.wait_timeout}"
+        return f"git {self.remote} {self.wait_timeout} {self.poll_interval}"
 
     def submit_run_steps(self, target, timeout, request_steps, data):
         return request_steps[0]["path"]
@@ -109,7 +110,7 @@ def test_testrunneragent(caplog, tmp_path, monkeypatch):
     log_uid = "/pkg/test-logs/test-runner-agent"
     runner_hashes = []
     for transport, description in (("grpc", "grpc iris:50051"),
-                                   ("git", "git /iris.git 60.0")):
+                                   ("git", "git /iris.git 60.0 1.0")):
         enabled_set = ["test-runner-agent", f"test-runner-agent-{transport}"]
         package = create_package(caplog, tmp_path / transport,
                                  Path("spec-packagebuild"), enabled_set)
@@ -196,6 +197,6 @@ def test_testrunneragent_reuse(caplog, tmp_path, monkeypatch):
     assert not requests
     assert "use previous report for" in caplog.text
     assert grpc_log["test-runner-hash"] == git_log["test-runner-hash"]
-    assert grpc_log["test-runner-description"] == "git /iris.git 60.0"
+    assert grpc_log["test-runner-description"] == "git /iris.git 60.0 1.0"
     assert grpc_log["reports"] == git_log["reports"]
     assert grpc_log["start-time"] != git_log["start-time"]

@@ -66,7 +66,7 @@ class _Client:
         # pylint: disable=too-many-positional-arguments
         assert repo is not None
         assert submitter
-        assert poll_interval > 0.0
+        assert poll_interval == 0.5
         self.remote = remote
         self.wait_timeout = wait_timeout
 

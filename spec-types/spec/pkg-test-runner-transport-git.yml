@@ -14,17 +14,34 @@ spec-example: null
 spec-info:
   dict:
     attributes:
+      poll-interval-in-seconds:
+        description: |
+          If the value is present, then it shall be the time in seconds between
+          two polls for the response to one request.  If the value is absent,
+          then the poll interval is one second.
+        spec-type: float
       remote:
         description: |
           It shall be the Git remote of the test server bridge.
         spec-type: str
+      requests-on-remote:
+        description: |
+          If the value is present, then it shall be the positive number of
+          requests which the test runner keeps on the remote.  If the value is
+          absent, then the test runner keeps eight requests on the remote.  The
+          test runner submits the next request after it collected the response
+          to the oldest request.  The bridge finds the next request as soon as
+          it answers the current one.
+        spec-type: int
       wait-timeout-in-seconds:
         description: |
           It shall be the time in seconds to wait for the response to one request.
         spec-type: float
     description: |
       This set of attributes specifies a transport through a Git bridge.
-    mandatory-attributes: all
+    mandatory-attributes:
+    - remote
+    - wait-timeout-in-seconds
 spec-name: Git Bridge Test Runner Transport
 spec-type: pkg-test-runner-transport-git
 type: spec

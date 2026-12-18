@@ -31,7 +31,9 @@ transport:
   type: git
   wait-timeout-in-seconds: 60.0
 - enabled-by: true
+  poll-interval-in-seconds: 0.5
   remote: /iris.git
+  requests-on-remote: 2
   type: git
   wait-timeout-in-seconds: 60.0
 type: pkg

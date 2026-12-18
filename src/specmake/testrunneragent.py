@@ -46,12 +46,6 @@ from .pkgitems import PackageBuildDirector
 from .testrunner import RunnerExecutable, RunnerReport, TestRunner
 from .util import now_utc
 
-_POLL_INTERVAL_IN_SECONDS = 10.0
-
-# The agent keeps this number of requests on the remote.  The bridge finds
-# the next request as soon as it answers the current one.
-_GIT_REQUESTS_ON_REMOTE = 2
-
 _GIT_ERRORS = (gitclient.RequestGone, gitclient.Rejected,
                gitclient.WaitTimeout, gitproto.ProtocolError, gitwire.GitError)
 
@@ -242,7 +236,7 @@ class AgentTestRunner(TestRunner):
         return gitclient.Client(repo, transport["remote"],
                                 gitproto.get_default_submitter(),
                                 transport["wait-timeout-in-seconds"],
-                                _POLL_INTERVAL_IN_SECONDS)
+                                transport.get("poll-interval-in-seconds", 1.0))
 
     def _describe_git(self, transport: dict[str, Any], target_id: str) -> str:
         try:
@@ -313,6 +307,7 @@ class AgentTestRunner(TestRunner):
             executables: list[RunnerExecutable]) -> list[RunnerReport]:
         target_id = self._get_optional_value("target")
         reports: list[RunnerReport] = []
+        requests_on_remote = transport.get("requests-on-remote", 8)
         with gitclient.repository() as repo:
             client = self._git_client(repo, transport)
             requests: collections.deque[_GitRequest] = collections.deque()
@@ -320,7 +315,7 @@ class AgentTestRunner(TestRunner):
                 for executable in executables:
                     requests.append(
                         self._submit_git(client, target_id, executable))
-                    if len(requests) == _GIT_REQUESTS_ON_REMOTE:
+                    if len(requests) == requests_on_remote:
                         reports.append(self._collect_git(client, requests[0]))
                         requests.popleft()
                 while requests:
